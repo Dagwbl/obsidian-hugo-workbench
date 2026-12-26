@@ -189,6 +189,11 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 .hwb-check.is-ok { color: var(--text-muted); }
 .hwb-check.is-ok .hwb-check-icon { color: var(--text-success); }
 
+.hwb-check-text { flex: 1; min-width: 0; }
+.hwb-length { height: 3px; margin-top: var(--size-2-2); border-radius: 2px; background: var(--background-modifier-border); overflow: hidden; }
+.hwb-length > div { height: 100%; border-radius: inherit; background: var(--text-success); }
+.hwb-check.is-warn .hwb-length > div { background: var(--text-warning); }
+
 /* New post */
 .hwb-path-preview { min-height: 1.5em; padding-top: var(--size-4-2); color: var(--text-muted); font-family: var(--font-monospace); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 .hwb-error { color: var(--text-error); font-size: var(--font-ui-small); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
@@ -263,10 +268,10 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 .hwb-activity-legend { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin-top: var(--size-4-1); }
 .hwb-activity-legend .hwb-activity-day { width: 11px; }
 .hwb-wide-input { width: 340px; max-width: 100%; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); }
-.setting-item.hwb-with-example { flex-wrap: wrap; }
-.setting-item.hwb-with-example > * { flex: 1 0 100%; margin-inline: 0; }
-.setting-item.hwb-with-example > .setting-item-control { margin-top: var(--size-4-2); }
-.setting-item.hwb-with-example .hwb-wide-input { width: 100%; }
+.setting-item.hwb-stacked { flex-wrap: wrap; }
+.setting-item.hwb-stacked > * { flex: 1 0 100%; margin-inline: 0; }
+.setting-item.hwb-stacked > .setting-item-control { margin-top: var(--size-4-2); }
+.setting-item.hwb-stacked .hwb-wide-input { width: 100%; }
 .hwb-more-options { padding-block: var(--size-4-3); border-top: var(--border-width) solid var(--background-modifier-border); }
 .hwb-more-options summary { color: var(--text-muted); font-size: var(--font-ui-small); cursor: pointer; }
 textarea.hwb-entry { width: 100%; resize: vertical; }
@@ -296,6 +301,11 @@ textarea.hwb-entry { width: 100%; resize: vertical; }
 .hwb-problems li { margin: 0; padding: var(--size-4-1) 0 var(--size-4-1) var(--size-4-2); border-inline-start: 2px solid var(--text-warning); overflow-wrap: anywhere; }
 .hwb-problems li + li { margin-top: var(--size-4-2); }
 .hwb-problems li.is-error { border-color: var(--text-error); }
+.hwb-only-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Rarely wanted, so it only shows up next to the warning it is about. */
+.hwb-problems .hwb-skip { float: inline-end; margin: 0; padding: var(--size-2-1); opacity: 0; --icon-size: var(--icon-xs); }
+.hwb-problems :is(li:hover .hwb-skip, .hwb-skip:focus-visible) { opacity: 1; }
+@media (hover: none) { .hwb-problems .hwb-skip { opacity: 0.6; } }
 .hwb-notice.is-error { border-color: var(--text-error); }
 .hwb-publish-problems { padding: 0 0 var(--size-4-2) var(--size-4-6); font-size: var(--font-ui-small); }
 .hwb-publish-problems summary { color: var(--text-warning); }
@@ -313,7 +323,7 @@ textarea.hwb-entry { width: 100%; resize: vertical; }
 .hwb-found { padding-top: var(--size-4-1); color: var(--text-muted); font-family: var(--font-monospace); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; user-select: text; }
 .setting-item-info > .hwb-error:not(:empty) { padding-top: var(--size-4-1); }
 input[type='text'].hwb-invalid { border-color: var(--text-error); }
-.setting-item-control input.hwb-number-input { width: 80px; }
+.hwb-stacked > .setting-item-control:empty { display: none; }
 /* Before Obsidian 1.13, which draws these itself */
 .hwb-settings-link { cursor: pointer; }
 .hwb-settings-value { color: var(--text-muted); font-size: var(--font-ui-small); }

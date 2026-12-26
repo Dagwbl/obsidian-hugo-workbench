@@ -88,7 +88,6 @@ export class HomeView extends ItemView {
       labelButton(actions, 'monitor-play', 'Preview', () => void plugin.openPreview()).dataset.focusKey = 'preview'
       labelButton(actions, 'upload', 'Publish…', () => new PublishModal(plugin).open()).dataset.focusKey = 'publish'
     }
-    iconButton(actions, 'settings', 'Open settings', () => plugin.openSettings()).dataset.focusKey = 'open-settings'
   }
 
   private renderList(parent: HTMLElement, name: string, change: Partial<PageFilter>, empty: string) {

@@ -10,7 +10,7 @@ import { ON_COMPUTER } from '../node'
 import type { CheckResult, PageEntry, ParsedFrontMatter } from '../types'
 import { editValue } from './actions'
 import { renderLanguageChips, renderState, stateNote } from './chips'
-import { FixContentModal, openAtLine, pageProblems, renderProblems } from './content'
+import { FixContentModal, openAtLine, pageProblems, renderProblems, skipCheck } from './content'
 import { MovePostModal } from './move'
 import { PublishModal } from './publish'
 import { iconButton, isWebUrl, keepFocus, labelButton, messageOf, readableUrl } from './util'
@@ -42,6 +42,8 @@ export class SidebarView extends ItemView {
     this.contentEl.addClass('hwb-sidebar')
     this.registerEvent(this.app.workspace.on('file-open', () => this.refresh()))
     this.register(this.plugin.store.onChange(this.refresh))
+    // The store only reports a change that shows up in lists. The checks also read the text.
+    this.registerEvent(this.app.vault.on('modify', (file) => { if (file.path === this.shownPath) this.refresh() }))
     await this.update()
   }
 
@@ -134,7 +136,7 @@ export class SidebarView extends ItemView {
 
   private renderContent(page: PageEntry, problems: ContentProblem[]) {
     const section = this.section('Different on your site')
-    renderProblems(section, problems, (line) => void openAtLine(this.app, page.path, line))
+    renderProblems(section, problems, (line) => void openAtLine(this.app, page.path, line), (check) => skipCheck(this.plugin, check))
     if (!problems.some((p) => p.fix ?? p.needsFolder)) return
     section.createEl('button', { text: 'Convert links and images…', attr: { type: 'button', 'data-focus-key': 'convert' } })
       .addEventListener('click', () => new FixContentModal(this.plugin, page.path).open())
@@ -269,11 +271,13 @@ export class SidebarView extends ItemView {
 
   private renderResults(parent: HTMLElement, results: CheckResult[]) {
     const list = parent.createEl('ul', { cls: 'hwb-checks' })
-    for (const { level, message } of results) {
+    for (const { level, message, used } of results) {
       const item = list.createEl('li', { cls: `hwb-check is-${level}` })
       const [icon, label] = CHECK_ICONS[level]
       setIcon(item.createSpan({ cls: 'hwb-check-icon', attr: { role: 'img', 'aria-label': label } }), icon)
-      item.createSpan({ text: message.charAt(0).toUpperCase() + message.slice(1) })
+      const text = item.createDiv({ cls: 'hwb-check-text', text: message.charAt(0).toUpperCase() + message.slice(1) })
+      // The sentence above it says the same.
+      if (used !== undefined) text.createDiv({ cls: 'hwb-length', attr: { 'aria-hidden': 'true' } }).createDiv().setCssStyles({ width: `${Math.min(used, 1) * 100}%` })
     }
   }
 }

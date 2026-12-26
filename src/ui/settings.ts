@@ -1,5 +1,5 @@
 import { debounce, PluginSettingTab, requireApiVersion, setIcon, Setting } from 'obsidian'
-import type { SettingDefinitionGroup, SettingDefinitionItem, SettingDefinitionList, SettingDefinitionPage, SettingDefinitionRender, TextComponent } from 'obsidian'
+import type { ExtraButtonComponent, SettingDefinitionGroup, SettingDefinitionItem, SettingDefinitionList, SettingDefinitionPage, SettingDefinitionRender, TextComponent } from 'obsidian'
 import { DEFAULT_NOTE_NAME, needsFolderName, noteNameProblem } from '../core/folder-notes'
 import type { NoteType } from '../core/folder-notes'
 import { MAIN_SECTIONS } from '../core/pages'
@@ -9,10 +9,11 @@ import { shortVersion } from '../hugo/cli'
 import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
 import type { HugoSite, PageFilter } from '../types'
-import { contentFolders } from './new-post'
+import { CHECK_NAMES } from './content'
 import { PostTypeModal } from './post-type'
 import { cleanDir, PathSuggest, readableUrl } from './util'
 
+/** Those without a field on the settings page show up there once they are changed: see changedSettings. */
 export interface WorkbenchSettings {
   /** Only read by old versions of Obsidian, and to take over a path set before 0.3. Use plugin.hugoPath. */
   hugoPath: string
@@ -22,6 +23,7 @@ export interface WorkbenchSettings {
   /** Where missing translations are pointed out. Empty: the main sections. "*": everywhere. */
   translatedFolders: string[]
   requiredFields: string[]
+  /** Limits of search results. */
   titleMax: number
   descriptionMax: number
   /** Checks of the text that are turned off. */
@@ -56,14 +58,6 @@ export const EMPTY_FILTER: PageFilter = { text: '', folder: MAIN_SECTIONS, langu
 
 /** Also used when the field is empty: without --renderToMemory, drafts reach the publish folder. */
 export const DEFAULT_SERVER_ARGS = '--renderToMemory --disableFastRender'
-
-const CONTENT_CHECKS: [check: ContentCheck, name: string, desc: string][] = [
-  ['comments', 'Obsidian comments', '%%text%% is hidden here, but readers of your site can see it.'],
-  ['wikilinks', 'Wikilinks and embeds', '[[note]] and ![[image.png]], which Hugo shows as text.'],
-  ['links', 'Broken links and images', 'Links to notes and images that Hugo cannot find.'],
-  ['highlights', 'Highlights', '==text==, unless your site turns them on.'],
-  ['callouts', 'Callouts', '> [!note], unless your theme has a template for them.'],
-]
 
 const DEFAULTS: WorkbenchSettings = {
   hugoPath: '',
@@ -119,6 +113,8 @@ export class WorkbenchSettingTab extends PluginSettingTab {
   private cleanups: (() => void)[] = []
   /** Name of the page that is open, before Obsidian 1.13. Null is the first page. */
   private openPage: string | null = null
+  /** Whether the site and Hugo can be set by hand. Stays on, so that a field does not vanish while it is typed in. */
+  private showConnection = false
   private readonly reconnect = debounce(() => void this.plugin.store.reload(), 800, true)
 
   constructor(private readonly plugin: HugoWorkbenchPlugin) { super(plugin.app, plugin) }
@@ -126,17 +122,16 @@ export class WorkbenchSettingTab extends PluginSettingTab {
   /** Obsidian 1.13 and later draw the pages from this and can search them. Before, drawPage does. */
   getSettingDefinitions(): SettingDefinitionItem[] {
     return [
-      { type: 'group', cls: 'hwb-settings-status', items: [this.status()] },
+      { type: 'group', cls: 'hwb-settings-status', items: [this.status(), ...this.connectionFields()] },
       {
         type: 'group',
         items: [
           this.toggle('Open home at startup', 'Show the Hugo home page when this vault opens.', 'homeAtStartup'),
           this.folderNotesPage(),
-          this.checksPage(),
-          ...(ON_COMPUTER ? [this.connectionPage()] : []),
         ],
       },
       this.postTypes(),
+      ...this.changedSettings(),
     ]
   }
 
@@ -152,13 +147,36 @@ export class WorkbenchSettingTab extends PluginSettingTab {
         // On a phone, Obsidian keeps rows with this class on one line.
         setting.settingEl.addClass('hwb-status-row', 'mod-toggle')
         setting.descEl.setAttribute('role', 'status')
-        setting.addExtraButton((button) => button.setIcon('refresh-cw').setTooltip('Check again').onClick(() => {
-          setting.setDesc('Checking…')
-          void store.reload()
-        }))
         let shown = ''
+        let again!: ExtraButtonComponent
+        let edit: ExtraButtonComponent | null = null
+        setting.addExtraButton((button) => {
+          again = button.setIcon('refresh-cw').setTooltip('Check again').onClick(() => {
+            setting.setDesc('Checking…')
+            shown = ''
+            void store.reload()
+          })
+        })
+        if (ON_COMPUTER) {
+          setting.addExtraButton((button) => {
+            edit = button.setIcon('settings-2').setTooltip('Choose the site or Hugo yourself').onClick(() => {
+              this.showConnection = !this.showConnection
+              this.redraw()
+              this.containerEl.querySelector<HTMLElement>('.hwb-status-row .hwb-edit-site')?.focus()
+            })
+            button.extraSettingsEl.addClass('hwb-edit-site')
+          })
+        }
+        let drawn = false
         const show = () => {
           const { problem, ready, site } = store
+          again.extraSettingsEl.toggle(!!problem)
+          edit?.extraSettingsEl.toggle(!problem)
+          if (problem && !this.showConnection) {
+            this.showConnection = true
+            // Only once this row is on the page.
+            if (drawn) return this.redraw()
+          }
           const state = problem ? 'warning' : ready ? 'ok' : 'busy'
           const count = store.content.pages.length
           const facts = [
@@ -177,6 +195,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
           setting.setDesc(text)
         }
         show()
+        drawn = true
         const stop = store.onChange(show)
         // Obsidian draws into the same row again, and only clears its own parts.
         return () => {
@@ -205,18 +224,16 @@ export class WorkbenchSettingTab extends PluginSettingTab {
               changed()
               this.redraw()
             }),
-            this.toggle('Hide folder notes', 'Leave the note out of the file explorer when its folder opens it.', 'hideFolderNotes', changed, on),
-            this.choice('Folders with a note', 'How their names look in the file explorer.', FOLDER_STYLES, () => settings.folderNoteStyle, (value) => {
-              settings.folderNoteStyle = value as FolderStyle
-              changed()
-            }, on),
           ],
         },
         {
           type: 'group',
-          heading: 'Name and place',
           visible: on,
           items: [
+            this.choice('Folders with a note', 'How their names look in the file explorer.', FOLDER_STYLES, () => settings.folderNoteStyle, (value) => {
+              settings.folderNoteStyle = value as FolderStyle
+              changed()
+            }),
             this.text({
               name: 'Note name',
               desc: '{{folder_name}} is the name of the folder. You can also use one name for all, such as README.',
@@ -232,6 +249,16 @@ export class WorkbenchSettingTab extends PluginSettingTab {
               settings.folderNotesBeside = value === 'beside'
               changed()
             }),
+            this.toggle('Create notes automatically', 'Give a folder a note when you make it in the file explorer. Not in your site, where you choose between a post and a collection.', 'autoFolderNotes'),
+            this.text({
+              name: 'Note template',
+              desc: 'A note to copy into new folder notes outside your site. It can use {{title}}, {{date}} and {{time}}, or Templater.',
+              value: () => settings.folderNoteTemplate,
+              placeholder: 'None',
+              suggest: () => vault.getMarkdownFiles().map((file) => file.path.replace(/\.md$/i, '')),
+              problem: (value) => (!value.trim() || this.app.metadataCache.getFirstLinkpathDest(value.trim().replace(/\.md$/i, ''), '') ? null : 'There is no note with this name yet.'),
+              save: (value) => { settings.folderNoteTemplate = value.trim() },
+            }),
             this.text({
               name: 'Excluded folders',
               desc: 'Folders without a note, with everything in them. Separate them with commas. * stands for any text, as in */attachments.',
@@ -246,135 +273,72 @@ export class WorkbenchSettingTab extends PluginSettingTab {
             }),
           ],
         },
-        {
-          type: 'group',
-          heading: 'New notes',
-          visible: on,
-          items: [
-            this.toggle('Create notes automatically', 'Give a folder a note when you make it in the file explorer. Not in your site, where you choose between a post and a collection.', 'autoFolderNotes'),
-            this.choice('New note type', 'All of them open when you click a folder. Index files are always Markdown.', { md: 'Markdown', canvas: 'Canvas', ...(requireApiVersion('1.9.10') ? { base: 'Base' } : {}) }, () => settings.folderNoteType, (value) => { settings.folderNoteType = value as NoteType }),
-            this.text({
-              name: 'Note template',
-              desc: 'A note to copy into new folder notes outside your site. It can use {{title}}, {{date}} and {{time}}, or Templater.',
-              value: () => settings.folderNoteTemplate,
-              placeholder: 'None',
-              suggest: () => vault.getMarkdownFiles().map((file) => file.path.replace(/\.md$/i, '')),
-              problem: (value) => (!value.trim() || this.app.metadataCache.getFirstLinkpathDest(value.trim().replace(/\.md$/i, ''), '') ? null : 'There is no note with this name yet.'),
-              save: (value) => { settings.folderNoteTemplate = value.trim() },
-            }),
-          ],
-        },
       ],
     }
   }
 
-  private checksPage(): SettingDefinitionPage {
-    const { settings, store } = this.plugin
-    const wholeNumber = (value: string) => (/^[1-9]\d*$/.test(value.trim()) ? null : 'Enter a whole number, 1 or more.')
-    const limit = (name: string, key: 'titleMax' | 'descriptionMax') => this.text({
-      name,
-      desc: 'In characters. Chinese, Japanese and Korean characters count as two.',
-      value: () => String(settings[key]),
-      problem: wholeNumber,
-      save: (value) => {
-        settings[key] = Number(value)
-        store.emit()
-      },
-    }, (input) => {
-      input.inputEl.inputMode = 'numeric'
-      input.inputEl.addClass('hwb-number-input')
-    })
-    return {
-      type: 'page',
-      name: 'Checks',
-      desc: 'What to look for in your posts before they go online.',
-      displayValue: () => {
-        const on = CONTENT_CHECKS.filter(([check]) => !settings.ignoredChecks.includes(check)).length
-        return on === CONTENT_CHECKS.length ? 'All on' : `${on} of ${CONTENT_CHECKS.length} on`
-      },
-      items: [
-        { type: 'group', heading: 'Text that looks different on your site', items: CONTENT_CHECKS.map((check) => this.contentCheck(...check)) },
-        {
-          type: 'group',
-          heading: 'Front matter',
-          items: [
-            this.text({
-              name: 'Required fields',
-              desc: 'Fields every page must have, separated by commas.',
-              value: () => settings.requiredFields.join(', '),
-              placeholder: 'None',
-              save: (value) => {
-                settings.requiredFields = splitList(value)
-                store.emit()
-              },
-            }),
-            limit('Longest title', 'titleMax'),
-            limit('Longest description', 'descriptionMax'),
-          ],
-        },
-        {
-          type: 'group',
-          heading: 'Translations',
-          visible: () => store.site.languages.length > 1 || settings.translatedFolders.length > 0,
-          items: [this.text({
-            name: 'Translated folders',
-            desc: 'Where to point out missing translations, separated by commas. Leave empty for the main sections of your site, or enter * for all folders.',
-            value: () => settings.translatedFolders.join(', '),
-            placeholder: store.site.mainSections?.join(', ') ?? 'All folders',
-            list: true,
-            suggest: () => contentFolders(this.plugin),
-            save: (value) => {
-              settings.translatedFolders = splitList(value).map(cleanDir).filter(Boolean)
-              store.emit()
-            },
-          })],
-        },
-      ],
-    }
-  }
-
-  private connectionPage(): SettingDefinitionPage {
+  /** Only shown when they are needed: most sites and programs are found without them. */
+  private connectionFields(): SettingDefinitionRender[] {
     const { plugin } = this
     const { settings, store } = plugin
-    return {
-      type: 'page',
-      name: 'Site and Hugo',
-      desc: 'Only needed when your site or Hugo is not found by itself.',
-      displayValue: () => (settings.siteFolder || plugin.hugoPath ? 'Set by hand' : 'Automatic'),
-      status: () => (store.problem ? 'warning' : null),
-      items: [
-        { type: 'group', cls: 'hwb-settings-status', items: [this.status()] },
-        {
-          type: 'group',
-          items: [
-            this.connection({
-              name: 'Site folder',
-              desc: 'The folder with your Hugo config file, from the vault or as a full path.',
-              value: () => settings.siteFolder,
-              suggest: () => this.app.vault.getAllFolders().map((folder) => folder.path),
-              save: (value) => {
-                settings.siteFolder = value
-                // Languages and folders of the previous site say nothing about this one.
-                settings.lastSite = null
-              },
-            }, () => store.paths?.siteRoot),
-            this.connection({
-              name: 'Hugo path',
-              desc: `The Hugo program.${requireApiVersion('1.8.7') ? ' Each computer keeps its own path.' : ''}`,
-              value: () => plugin.hugoPath,
-              save: (value) => { plugin.hugoPath = value },
-            }, () => store.cli?.binary),
-            this.text({
-              name: 'Server arguments',
-              desc: 'Added to "hugo server -D -F" the next time the preview starts. Keep --renderToMemory: without it, drafts are written to the folder your site is published from.',
-              value: () => (settings.serverArgs === DEFAULT_SERVER_ARGS ? '' : settings.serverArgs),
-              placeholder: DEFAULT_SERVER_ARGS,
-              save: (value) => { settings.serverArgs = value.trim() || DEFAULT_SERVER_ARGS },
-            }, (input) => { input.inputEl.addClass('hwb-wide-input') }),
-          ],
+    if (!ON_COMPUTER) return []
+    const visible = () => this.showConnection || !!store.problem
+    return [
+      this.connection({
+        name: 'Site folder',
+        desc: 'The folder with your Hugo config file, from the vault or as a full path.',
+        value: () => settings.siteFolder,
+        suggest: () => this.app.vault.getAllFolders().map((folder) => folder.path),
+        save: (value) => {
+          settings.siteFolder = value
+          // Languages and folders of the previous site say nothing about this one.
+          settings.lastSite = null
         },
-      ],
-    }
+        visible,
+      }, () => store.paths?.siteRoot),
+      this.connection({
+        name: 'Hugo path',
+        desc: `The Hugo program.${requireApiVersion('1.8.7') ? ' Each computer keeps its own path.' : ''}`,
+        value: () => plugin.hugoPath,
+        save: (value) => { plugin.hugoPath = value },
+        visible,
+      }, () => store.cli?.binary),
+    ]
+  }
+
+  /** Settings without a field of their own, as almost nobody needs them. One that was changed must not be a mystery. */
+  private changedSettings(): SettingDefinitionGroup[] {
+    const { settings } = this.plugin
+    const list = (value: string[]) => value.join(', ') || 'None'
+    const rare: [name: string, keys: (keyof WorkbenchSettings)[], value: string][] = [
+      ['Not pointed out in your text', ['ignoredChecks'], list(settings.ignoredChecks.map((check) => CHECK_NAMES[check]))],
+      ['Required fields', ['requiredFields'], list(settings.requiredFields)],
+      ['Folders that need translations', ['translatedFolders'], list(settings.translatedFolders)],
+      ['Longest title and description', ['titleMax', 'descriptionMax'], `${settings.titleMax} and ${settings.descriptionMax} characters`],
+      ['Server arguments', ['serverArgs'], settings.serverArgs],
+      ['Folder notes in the file explorer', ['hideFolderNotes'], settings.hideFolderNotes ? 'Hidden' : 'Shown'],
+      ['New folder notes', ['folderNoteType'], { md: 'Markdown', canvas: 'Canvas', base: 'Base' }[settings.folderNoteType]],
+    ]
+    const changed = rare.filter(([, keys]) => keys.some((key) => JSON.stringify(settings[key]) !== JSON.stringify(DEFAULTS[key])))
+    if (!changed.length) return []
+    return [{
+      type: 'group',
+      heading: 'Changed from the default',
+      items: changed.map(([name, keys, value]): SettingDefinitionRender => ({
+        name,
+        desc: value,
+        render: (setting) => {
+          setting.addExtraButton((button) => button.setIcon('rotate-ccw').setTooltip(`Reset: ${name}`).onClick(() => {
+            // A copy, so that nothing can change the defaults.
+            Object.assign(settings, structuredClone(Object.fromEntries(keys.map((key) => [key, DEFAULTS[key]]))))
+            void this.plugin.saveSettings()
+            this.plugin.folderNotes.settingsChanged()
+            this.plugin.store.emit()
+            this.refresh()
+          }))
+        },
+      })),
+    }]
   }
 
   private postTypes(): SettingDefinitionList {
@@ -428,7 +392,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     this.refresh()
   }
 
-  private text(options: TextOptions, more?: (text: TextComponent) => void): SettingDefinitionRender {
+  private text(options: TextOptions): SettingDefinitionRender {
     const { name, desc, value, save, placeholder = '', problem, suggest, list, visible } = options
     return {
       name,
@@ -453,7 +417,6 @@ export class WorkbenchSettingTab extends PluginSettingTab {
             save(typed)
             void this.plugin.saveSettings()
           })
-          more?.(text)
           if (suggest) new PathSuggest(this.app, text.inputEl, suggest, !!list)
         })
         check(value())
@@ -509,23 +472,8 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     }
   }
 
-  private toggle(name: string, desc: string, key: 'homeAtStartup' | 'folderNotes' | 'hideFolderNotes' | 'autoFolderNotes', changed?: () => void, visible?: () => boolean): SettingDefinitionRender {
+  private toggle(name: string, desc: string, key: 'homeAtStartup' | 'folderNotes' | 'autoFolderNotes', changed?: () => void, visible?: () => boolean): SettingDefinitionRender {
     const { settings } = this.plugin
-    return this.toggleRow(name, desc, () => settings[key], (value) => {
-      settings[key] = value
-      changed?.()
-    }, visible)
-  }
-
-  private contentCheck(check: ContentCheck, name: string, desc: string): SettingDefinitionRender {
-    const { settings, store } = this.plugin
-    return this.toggleRow(name, desc, () => !settings.ignoredChecks.includes(check), (on) => {
-      settings.ignoredChecks = [...settings.ignoredChecks.filter((c) => c !== check), ...(on ? [] : [check])]
-      store.emit()
-    })
-  }
-
-  private toggleRow(name: string, desc: string, value: () => boolean, change: (value: boolean) => void, visible?: () => boolean): SettingDefinitionRender {
     return {
       name,
       desc,
@@ -533,8 +481,9 @@ export class WorkbenchSettingTab extends PluginSettingTab {
       render: (setting) => {
         setting.addToggle((toggle) => {
           toggle.toggleEl.setAttribute('aria-label', name)
-          toggle.setValue(value()).onChange((on) => {
-            change(on)
+          toggle.setValue(settings[key]).onChange((on) => {
+            settings[key] = on
+            changed?.()
             void this.plugin.saveSettings()
           })
         })
@@ -606,6 +555,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
   hide() {
     this.cleanUp()
     this.openPage = null
+    this.showConnection = false
     super.hide()
   }
 

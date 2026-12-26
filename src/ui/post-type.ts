@@ -110,7 +110,7 @@ export class PostTypeModal extends Modal {
     this.text(contentEl, 'Icon', 'An emoji, if you like.', 'icon')
     // The example says more about the pattern than a description can, so it stands right below it.
     const file = this.text(contentEl, 'File', 'Inside the content folder. {{title}} is the title; dates look like {{YYYY-MM-DD}} or {{HHmm}}.', 'path')
-    file.settingEl.addClass('hwb-with-example')
+    file.settingEl.addClass('hwb-stacked')
     this.exampleEl = file.settingEl.createDiv({ cls: 'hwb-path-preview', attr: { 'aria-live': 'polite' } })
     new Setting(contentEl).setName('Ask for a title').setDesc('Turn this off to open or create the page at once, as for a diary.').addToggle((toggle) => {
       toggle.toggleEl.setAttribute('aria-label', 'Ask for a title')

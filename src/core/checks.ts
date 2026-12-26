@@ -29,8 +29,8 @@ export function checkPage(fm: ParsedFrontMatter, options: CheckOptions): CheckRe
     if (max === undefined) return { level: 'ok', field, message: `${field} is set` }
     const width = displayWidth(String(value).trim())
     return width > max
-      ? { level: 'warn', field, message: `${field} is too long for search results: ${width} of ${max} characters` }
-      : { level: 'ok', field, message: `${field}: ${width} of ${max} characters` }
+      ? { level: 'warn', field, message: `${field} is too long for search results: ${width} of ${max} characters`, used: width / max }
+      : { level: 'ok', field, message: `${field}: ${width} of ${max} characters`, used: width / max }
   })
 }
 

@@ -46,7 +46,8 @@ export function keepFocus(container: HTMLElement, render: () => void) {
   const active = container.doc.activeElement
   const key = active && container.contains(active) ? active.getAttribute('data-focus-key') : null
   render()
-  if (key) container.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true })
+  // Focus in a window behind the settings window would take it away from the field that is being typed in there.
+  if (key && container.win === activeWindow) container.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true })
 }
 
 export function showMenu(menu: Menu, button: HTMLElement, evt: MouseEvent) {

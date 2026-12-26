@@ -14,7 +14,7 @@ import { NewCollectionModal } from './new-collection'
 import { NewPostModal } from './new-post'
 import { PublishModal } from './publish'
 import { EMPTY_FILTER } from './settings'
-import { iconButton, keepFocus, labelButton, showMenu } from './util'
+import { keepFocus, labelButton, showMenu } from './util'
 
 export const DASHBOARD_VIEW = 'hugo-workbench-dashboard'
 const BATCH = 100
@@ -107,8 +107,6 @@ export class DashboardView extends ItemView {
     this.filterButton = labelButton(bar, 'sliders-horizontal', 'Filters', () => this.showFilters(!this.filtersOpen))
     this.filterCount = this.filterButton.createSpan({ cls: 'hwb-filter-count' })
     const actions = bar.createDiv({ cls: 'hwb-actions' })
-    iconButton(actions, 'house', 'Open home', () => void this.plugin.openHome())
-    iconButton(actions, 'refresh-cw', 'Refresh pages', () => void store.reload())
     if (ON_COMPUTER) labelButton(actions, 'upload', 'Publish…', () => new PublishModal(this.plugin).open())
     labelButton(actions, 'plus', 'New post', () => new NewPostModal(this.plugin, { folder: this.filter.folder === MAIN_SECTIONS ? '' : this.filter.folder, language: this.filter.language }).open(), 'mod-cta')
 
@@ -245,6 +243,8 @@ export class DashboardView extends ItemView {
     const filtered = (Object.keys(EMPTY_FILTER) as (keyof PageFilter)[]).some((key) => this.filter[key] !== EMPTY_FILTER[key])
     const total = `${all.length.toLocaleString()} ${all.length === 1 ? 'page' : 'pages'}`
     this.countEl.setText(!store.ready ? 'Reading pages…' : this.results.length !== all.length ? `${this.results.length.toLocaleString()} of ${total}` : total)
+    // The tabs show the same number. This is for screen readers.
+    this.countEl.toggleClass('hwb-only-spoken', store.ready)
     this.clearButton.toggle(filtered)
 
     this.table.toggle(this.results.length > 0)

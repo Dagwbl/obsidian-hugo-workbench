@@ -25,6 +25,10 @@ describe('checkPage', () => {
     expect(levels({ ...base, title: '字'.repeat(29) + '，a' }).title).toBe('warn')
     expect(levels({ ...base, title: 'A', description: '字'.repeat(81) }).description).toBe('warn')
   })
+  it('says how much of a limit is used', () => {
+    const used = checkPage({ format: 'yaml', data: { title: 'a'.repeat(30), description: 'a'.repeat(320), date: '2025-01-01' }, bodyStart: 0 }, options).map((r) => r.used)
+    expect(used).toEqual([0.5, 2, undefined])
+  })
   it('reports only the parse error when front matter is broken', () => {
     const fm: ParsedFrontMatter = { format: 'yaml', data: {}, bodyStart: 0, error: 'bad' }
     expect(checkPage(fm, options)).toEqual([{ level: 'error', field: 'front matter', message: expect.stringContaining('bad') }])

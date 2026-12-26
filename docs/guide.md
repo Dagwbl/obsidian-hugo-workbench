@@ -10,7 +10,7 @@ The plugin finds your site when the vault is:
 - a folder inside the site, such as `content`, or
 - a larger vault with the site up to two folders deep.
 
-If there are several sites, or yours is somewhere else, set **Site folder** in the settings, under **Site and Hugo**. The content folder must be inside the vault.
+If there are several sites, or yours is somewhere else, set **Site folder** at the top of the settings. The content folder must be inside the vault.
 
 ## Home page and post types
 
@@ -48,7 +48,7 @@ Turn on **Open folder notes** in the settings, and a click on a folder in Obsidi
 
 In your content folder, a folder's note is its `index.md` or `_index.md`, in the default language if there is one. Everywhere else, and in content folders without an index file, it is the note with the name you set, such as `Ideas/Ideas.md`.
 
-- Folders with a note are underlined. **Folders with a note** in the settings makes them bold, italic or bold italic instead, or leaves them as they are. The note itself is left out of the list, unless you turn off **Hide folder notes**. Other languages stay listed.
+- Folders with a note are underlined. **Folders with a note** in the settings makes them bold, italic or bold italic instead, or leaves them as they are. The note itself is left out of the list. Other languages stay listed.
 - A click also unfolds a closed folder. To fold it, click the arrow.
 - Ctrl-click (Cmd on a Mac) or middle-click opens the note in a new tab.
 - A folder in the path above a note opens its note too.
@@ -59,11 +59,9 @@ In your content folder, a folder's note is its `index.md` or `_index.md`, in the
 
 | Setting | Default | Notes |
 |---|---|---|
-| Hide folder notes | On | Leaves the note out of the file explorer. |
 | Folders with a note | Underline | How their names look in the file explorer. |
 | Note name | `{{folder_name}}` | Can have text around it, or be one name for all folders, such as `README`. |
 | Note location | In the folder | Or beside it, as in `Ideas.md` next to `Ideas`. |
-| New note type | Markdown | Or a canvas or base. All three open from their folder. |
 | Note template | None | Fills in `{{title}}`, `{{date}}` and `{{time}}`. With the Templater plugin on, its commands work too. |
 | Create notes automatically | Off | For folders you make in the file explorer, outside your content folder. Folders that arrive by sync are left alone. |
 | Excluded folders | None | With everything in them. `*` is any text, as in `*/attachments`. |
@@ -107,7 +105,7 @@ Obsidian has syntax that Hugo does not know. Hugo builds such a post without an 
 
 **Convert links and images for Hugo** shows every change before it is made. It is a command, and a button in both places. A post without a folder of its own has to get one before images can go with it; the window offers that. Links stay normal Markdown links if your Hugo understands them. Otherwise they become `relref` shortcodes, which work on your site but cannot be clicked in Obsidian.
 
-Code, math and shortcodes are skipped. The plugin looks for templates in your site and in `themes`; if your theme comes from somewhere else, callouts and links to notes are assumed to work. Each check can be turned off in the settings.
+Code, math and shortcodes are skipped. The plugin looks for templates in your site and in `themes`; if your theme comes from somewhere else, callouts and links to notes are assumed to work. If you do not want to hear about something, click the bell next to its warning in the post details. To hear about it again, reset it at the end of the settings page.
 
 ## Scheduled and expired posts
 
@@ -123,34 +121,29 @@ If the remote changed the same lines as you, the merge is undone and your commit
 
 ## Settings
 
-![The settings page: the state of your site, pages for folder notes, checks and Hugo, and your post types](images/settings.png)
+![The settings page: the state of your site, folder notes, and your post types](images/settings.png)
 
-The top of the page shows whether your site and Hugo were found, and what to do if they were not. Most sites need no other setting.
+The top of the page shows whether your site and Hugo were found. If they were not, it says what to do, and fields for **Site folder** and **Hugo path** appear. To choose another site or Hugo when all is well, click the icon next to it. With Obsidian 1.8.7 or later, each computer keeps its own Hugo path, even if you sync your settings.
 
 | Setting | Default | Notes |
 |---|---|---|
 | Open home at startup | Off | Shows the home page when the vault opens. |
+| Folder notes | Off | See [above](#folder-notes). The other settings show up once you turn on **Open folder notes**. |
 | Post types | None | See [above](#home-page-and-post-types). Drag them into the order you want. |
 
-**Folder notes**: see [above](#folder-notes). The other settings show up once you turn on **Open folder notes**.
+### Rarely needed
 
-**Checks**
+These work without being set, so they have no field. You can change them in the plugin's `data.json`. Those that differ from the default are listed at the end of the settings page, where you can reset them.
 
-| Setting | Default | Notes |
+| Key | Default | Notes |
 |---|---|---|
-| Obsidian comments, wikilinks and so on | On | One switch for each check [above](#what-looks-different-on-your-site). |
-| Required fields | `title, date` | A missing one is shown as a problem. |
-| Longest title | 60 | Chinese, Japanese and Korean characters count as two. |
-| Longest description | 160 | Counted the same way. |
-| Translated folders | Your `mainSections` | Where the dashboard points out missing translations. `*` means everywhere. Only shown if your site has several languages. |
-
-**Site and Hugo**, on a computer
-
-| Setting | Default | Notes |
-|---|---|---|
-| Site folder | Found automatically | The folder with your Hugo config file. |
-| Hugo path | Found automatically | Set it if Hugo is somewhere unusual. With Obsidian 1.8.7 or later, each computer keeps its own, even if you sync your settings. |
-| Server arguments | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
+| `requiredFields` | `["title", "date"]` | A page without one of these gets a problem in the post details. |
+| `titleMax`, `descriptionMax` | `60`, `160` | Where search results cut off a title or description. Chinese, Japanese and Korean characters count as two. |
+| `translatedFolders` | `[]` | Where the dashboard points out missing translations. Empty means your `mainSections`, and `["*"]` means everywhere. |
+| `ignoredChecks` | `[]` | Checks of your text to skip. The post details fill this in for you: see [above](#what-looks-different-on-your-site). |
+| `serverArgs` | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
+| `hideFolderNotes` | `true` | Leaves a note out of the file explorer when its folder opens it. |
+| `folderNoteType` | `md` | What new folder notes are. Can also be `canvas` or `base`. All three open from their folder. |
 
 ## Limits
 
