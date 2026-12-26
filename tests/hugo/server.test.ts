@@ -143,3 +143,17 @@ describe('HugoServer', () => {
     expect(all.some(isAlive)).toBe(false)
   })
 })
+
+it.skipIf(process.platform === 'win32').each(['stop', 'kill'] as const)('%s also ends a Hugo started by a wrapper script', async (how) => {
+  const wrapper = await fakeHugo(`
+    const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
+    console.log('Web Server is available at http://localhost:4000/' + child.pid + '/ (bind address 127.0.0.1)')
+    setInterval(() => {}, 1000)`)
+  const server = new HugoServer(wrapper, await tempDir(), [])
+  await server.start()
+  const inner = Number(server.status.url!.split('/')[3])
+  expect(isAlive(inner)).toBe(true)
+  await server[how]()
+  await new Promise((r) => setTimeout(r, 300))
+  expect(isAlive(inner)).toBe(false)
+})

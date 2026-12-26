@@ -50,8 +50,8 @@ export class HugoServer {
   async stop(): Promise<void> {
     const child = this.cancel()
     if (child) {
-      child.kill('SIGTERM')
-      const timer = setTimeout(() => child.kill('SIGKILL'), KILL_AFTER_MS)
+      signal(child, 'SIGTERM')
+      const timer = setTimeout(() => signal(child, 'SIGKILL'), KILL_AFTER_MS)
       await this.exited
       clearTimeout(timer)
     } else {
@@ -63,7 +63,7 @@ export class HugoServer {
   /** Synchronous kill for plugin unload and app quit. */
   kill(): void {
     this.cancel()
-    for (const child of this.children) child.kill('SIGKILL')
+    for (const child of this.children) signal(child, 'SIGKILL')
     this.update(STOPPED)
   }
 
@@ -89,6 +89,8 @@ export class HugoServer {
     try {
       child = spawn(this.binary, ['server', '-D', '-F', ...this.extraArgs], {
         cwd: this.siteRoot, env: hugoEnv(this.binary), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+        // Its own process group, so that a wrapper script and the Hugo it started end together.
+        detached: process.platform !== 'win32',
       })
     } catch (error) {
       // Some failures, such as a binary for another architecture, are thrown rather than emitted.
@@ -147,6 +149,16 @@ export class HugoServer {
       })
     })
   }
+}
+
+function signal(child: ChildProcess, name: NodeJS.Signals): void {
+  if (process.platform !== 'win32' && child.pid !== undefined) {
+    try {
+      process.kill(-child.pid, name)
+      return
+    } catch { /* The group is gone; fall through. */ }
+  }
+  child.kill(name)
 }
 
 interface Change { url?: string; error: string | null }

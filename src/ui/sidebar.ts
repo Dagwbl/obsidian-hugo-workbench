@@ -60,11 +60,21 @@ export class SidebarView extends ItemView {
     }
     if (request !== this.request) return
     // Do not wipe a slug while it is being typed. Leaving the field refreshes again.
-    if (this.shownPath === file.path && this.isEditingSlug()) return
+    if (this.shownPath === file.path && this.isEditingSlug()) {
+      this.refreshSkipped = true
+      return
+    }
     const page = store.build(file.path, text)
     const fm = parseFrontMatter(text)
-    keepFocus(this.contentEl, () => this.render(page, fm))
+    this.refreshSkipped = false
+    this.rendering = true
+    try { keepFocus(this.contentEl, () => this.render(page, fm)) } finally { this.rendering = false }
   }
+
+  /** Removing a focused field fires its blur event, which must not start another render. */
+  private rendering = false
+  /** An update arrived while a slug was being typed. */
+  private refreshSkipped = false
 
   private isEditingSlug() {
     const input = this.slugInput
@@ -136,8 +146,10 @@ export class SidebarView extends ItemView {
 
     let committed = saved
     const commit = async () => {
+      const { rendering } = this
       const value = input.value.trim()
-      if (value !== committed) {
+      const changed = value !== committed
+      if (changed) {
         const before = committed
         committed = value
         if (!await editValue(this.app, page.path, 'slug', value)) {
@@ -146,7 +158,7 @@ export class SidebarView extends ItemView {
         }
         if (this.slugInput === input) this.savedSlug = committed
       }
-      this.refresh()
+      if (!rendering && (changed || this.refreshSkipped)) this.refresh()
     }
     input.addEventListener('blur', () => void commit())
     input.addEventListener('keydown', (evt) => {

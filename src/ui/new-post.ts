@@ -43,6 +43,7 @@ export class NewPostModal extends Modal {
   private name = ''
   private nameEdited = false
   private busy = false
+  private closed = false
   private nameField!: TextComponent
   private pathEl!: HTMLElement
   private errorEl!: HTMLElement
@@ -73,6 +74,7 @@ export class NewPostModal extends Modal {
         }
         this.changed()
       })
+      text.inputEl.setAttribute('aria-label', 'Title')
       this.submitOnEnter(text.inputEl)
       window.setTimeout(() => text.inputEl.focus(), 0)
     })
@@ -82,12 +84,14 @@ export class NewPostModal extends Modal {
         this.folder = value
         this.changed()
       }
+      text.inputEl.setAttribute('aria-label', 'Folder')
       text.setPlaceholder('posts').setValue(this.folder).onChange(pick)
       new FolderSuggest(this.app, text.inputEl, this.folders(), pick)
     })
 
     if (site.languages.length > 1) {
       new Setting(contentEl).setName('Language').addDropdown((dropdown) => {
+        dropdown.selectEl.setAttribute('aria-label', 'Language')
         for (const { key, label } of site.languages) dropdown.addOption(key, label || key)
         dropdown.setValue(this.language).onChange((value) => {
           this.language = value
@@ -98,6 +102,7 @@ export class NewPostModal extends Modal {
 
     new Setting(contentEl).setName('Filename').addText((text) => {
       this.nameField = text
+      text.inputEl.setAttribute('aria-label', 'Filename')
       text.onChange((value) => {
         this.name = value
         this.nameEdited = value.trim() !== ''
@@ -115,7 +120,10 @@ export class NewPostModal extends Modal {
     this.changed()
   }
 
-  onClose() { this.contentEl.empty() }
+  onClose() {
+    this.closed = true
+    this.contentEl.empty()
+  }
 
   private submitOnEnter(input: HTMLInputElement) {
     input.addEventListener('keydown', (evt) => {
@@ -140,7 +148,10 @@ export class NewPostModal extends Modal {
     const { store } = this.plugin
     const { site } = store
     if (!store.cli) return { problem: store.problem ?? 'Still looking for Hugo. Close this window and try again in a moment.' }
-    const folder = cleanDir(this.folder)
+    const typed = cleanDir(this.folder)
+    // macOS and Windows treat "Posts" and "posts" as one folder, but Hugo and Obsidian do not.
+    const known = this.folders()
+    const folder = known.includes(typed) ? typed : known.find((f) => f.toLowerCase() === typed.toLowerCase()) ?? typed
     let name = this.name.trim().replace(/\.md$/i, '')
     const suffix = site.languages.find((l) => name.toLowerCase().endsWith(`.${l.key.toLowerCase()}`))
     if (suffix) name = name.slice(0, -suffix.key.length - 1)
@@ -151,6 +162,8 @@ export class NewPostModal extends Modal {
 
     const path = newPostPath(site, this.language, folder, name)
     if (this.app.vault.getAbstractFileByPath(path)) return { problem: `${path} already exists.` }
+    const bundle = this.app.vault.getFolderByPath(path.slice(0, path.lastIndexOf('/') + 1) + name)?.children.find((f) => /^index\.(.+\.)?md$/.test(f.name))
+    if (bundle) return { problem: `${bundle.path} already uses this name.` }
     const twin = store.statusOf(buildPage(path, '', site)).conflicts.find((p) => p !== path)
     if (twin) return { problem: `${twin} is already this page in this language.` }
     return { path }
@@ -175,6 +188,10 @@ export class NewPostModal extends Modal {
     try {
       await cli.newContent(path)
     } catch (e) {
+      if (this.closed) {
+        new Notice(`The post was not created. ${messageOf(e)}`)
+        return
+      }
       this.busy = false
       this.changed()
       this.errorEl.setText(messageOf(e))
@@ -185,7 +202,10 @@ export class NewPostModal extends Modal {
     try {
       const file = await waitForFile(this.app, path)
       const fm = parseFrontMatter(await this.app.vault.read(file))
-      if (title && getField(fm.data, 'title') !== title) await editValue(this.app, path, 'title', title)
+      if (title && getField(fm.data, 'title') !== title) {
+        if (fm.format === 'toml' || fm.format === 'json') new Notice(`The post was created. Set its title by hand: ${fm.format.toUpperCase()} front matter cannot be edited here.`)
+        else await editValue(this.app, path, 'title', title)
+      }
       await openPage(this.app, path)
     } catch (e) {
       new Notice(messageOf(e))

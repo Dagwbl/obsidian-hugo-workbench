@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, lstat, stat, unlink } from 'node:fs/promises'
+import { access, lstat, stat, unlink, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import type { HugoListRow, HugoSite, LanguageInfo } from '../types'
@@ -100,14 +100,11 @@ export class HugoCli {
     // The content dir stays in the argument: without it Hugo may pick another language's folder.
     const failure = await this.run(['new', 'content', '--', path]).then(() => null, (error: Error) => error)
     const created = await stat(target).catch(() => null)
-    if (failure) {
-      // Hugo also exits 1 for unrelated site errors after writing a good file.
-      if (created?.isFile() && created.size > 0) return
-      // A broken archetype leaves an empty file, which would block the next attempt.
-      if (created?.isFile()) await unlink(target)
-      throw failure
-    }
-    if (!created) throw new Error(`Hugo did not create ${path}.`)
+    // Hugo also exits 1 for unrelated site errors after writing a good file.
+    if (created?.isFile() && !isUnfinished(await readFile(target, 'utf8'))) return
+    // Leaving the unfinished file would block the next attempt.
+    if (created?.isFile()) await unlink(target)
+    throw failure ?? new Error(`Hugo did not create ${path}.`)
   }
 
   private run(args: string[]): Promise<string> {
@@ -121,6 +118,11 @@ export class HugoCli {
       })
     })
   }
+}
+
+/** Hugo writes an empty or never-published placeholder first, and leaves it when the site or archetype is broken. */
+function isUnfinished(text: string): boolean {
+  return !text.trim() || (/Content Placeholder/.test(text) && /render["']?\s*[:=]\s*["']?never/.test(text))
 }
 
 function parseCsv(text: string): string[][] {

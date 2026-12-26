@@ -119,3 +119,15 @@ describe('HugoServer with Hugo', () => {
     expect(server.status.state).toBe('failed')
   })
 })
+
+describe('new content on a site with problems', () => {
+  // Hugo leaves an unpublishable "Content Placeholder" page behind in these cases.
+  it.each([
+    ['another page has broken front matter', { 'content/posts/bad.md': '---\ntitle: [x\n---\n' }, 'content/posts/x.md'],
+    ['a bundle already has that name', { 'content/posts/b/index.md': '---\ntitle: B\n---\n' }, 'content/posts/b.md'],
+  ])('rejects and leaves no placeholder when %s', async (_name, extra, path) => {
+    const root = await tempDir({ ...SITE, ...extra } as Record<string, string>)
+    await expect(new HugoCli(binary, root).newContent(path)).rejects.toThrow()
+    await expect(readFile(join(root, path))).rejects.toThrow(/ENOENT/)
+  })
+})

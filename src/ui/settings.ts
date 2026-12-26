@@ -16,9 +16,12 @@ export interface WorkbenchSettings {
 
 export const EMPTY_FILTER: PageFilter = { text: '', folder: '', language: '', draft: 'all', tag: '', from: '', to: '', missingLanguage: '' }
 
+/** Also used when the field is empty: without --renderToMemory, drafts reach the publish folder. */
+export const DEFAULT_SERVER_ARGS = '--renderToMemory --disableFastRender'
+
 const DEFAULTS: WorkbenchSettings = {
   hugoPath: '',
-  serverArgs: '--renderToMemory --disableFastRender',
+  serverArgs: DEFAULT_SERVER_ARGS,
   requiredFields: ['title', 'date'],
   titleMax: 60,
   descriptionMax: 160,
@@ -46,6 +49,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     const hugo = new Setting(containerEl)
       .setName('Hugo path')
       .addText((text) => text
+        .then(({ inputEl }) => inputEl.setAttribute('aria-label', 'Hugo path'))
         .setPlaceholder('Find automatically')
         .setValue(settings.hugoPath)
         .onChange((value) => {
@@ -63,9 +67,10 @@ export class WorkbenchSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('Server arguments')
-      .setDesc('Added to "hugo server -D -F" the next time the server starts. Keep --renderToMemory: without it, drafts are written to the folder your site is published from.')
+      .setDesc('Added to "hugo server -D -F" the next time the server starts. Leave empty for the default. Keep --renderToMemory: without it, drafts are written to the folder your site is published from.')
       .addText((text) => text
-        .setPlaceholder(DEFAULTS.serverArgs)
+        .then(({ inputEl }) => inputEl.setAttribute('aria-label', 'Server arguments'))
+        .setPlaceholder(DEFAULT_SERVER_ARGS)
         .setValue(settings.serverArgs)
         .onChange((value) => {
           settings.serverArgs = value
@@ -78,6 +83,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
       .setName('Required fields')
       .setDesc('Front matter fields every page must have, separated by commas.')
       .addText((text) => text
+        .then(({ inputEl }) => inputEl.setAttribute('aria-label', 'Required fields'))
         .setValue(settings.requiredFields.join(', '))
         .onChange((value) => {
           settings.requiredFields = value.split(',').map((f) => f.trim()).filter(Boolean)
@@ -101,6 +107,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
       .addText((text) => {
         text.inputEl.type = 'number'
         text.inputEl.min = '1'
+        text.inputEl.setAttribute('aria-label', name)
         text.setValue(String(this.plugin.settings[key])).onChange((value) => {
           const limit = Number(value)
           if (!Number.isInteger(limit) || limit < 1) return

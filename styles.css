@@ -109,6 +109,8 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 }
 @container (max-width: 440px) {
   .hwb-table .hwb-date { display: none; }
+}
+@container (max-width: 320px) {
   .hwb-table .hwb-languages .hwb-chips { flex-wrap: wrap; }
 }
 

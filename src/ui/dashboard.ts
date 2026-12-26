@@ -40,7 +40,7 @@ export class DashboardView extends ItemView {
 
   getViewType() { return DASHBOARD_VIEW }
   getDisplayText() { return 'Hugo dashboard' }
-  getIcon() { return 'layout-list' }
+  getIcon() { return 'newspaper' }
 
   async onOpen() {
     this.contentEl.empty()

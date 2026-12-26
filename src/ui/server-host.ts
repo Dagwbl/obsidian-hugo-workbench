@@ -2,6 +2,7 @@ import { Notice } from 'obsidian'
 import { HugoServer } from '../hugo/server'
 import type HugoWorkbenchPlugin from '../main'
 import type { ServerStatus } from '../types'
+import { DEFAULT_SERVER_ARGS } from './settings'
 import { messageOf, splitArgs } from './util'
 
 const STOPPED: ServerStatus = { state: 'stopped', url: null, error: null }
@@ -62,7 +63,7 @@ export class ServerHost {
       this.emit()
       throw new Error(this.failure)
     }
-    const args = splitArgs(settings.serverArgs)
+    const args = splitArgs(settings.serverArgs.trim() || DEFAULT_SERVER_ARGS)
     const { binary, siteRoot } = store.cli
     const { server } = this
     if (server && server.binary === binary && JSON.stringify(server.extraArgs) === JSON.stringify(args)) return server

@@ -27,7 +27,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.registerView(PREVIEW_VIEW, (leaf) => new PreviewView(leaf, this))
     this.addSettingTab(new WorkbenchSettingTab(this))
 
-    this.addRibbonIcon('layout-list', 'Open Hugo dashboard', () => void this.openDashboard())
+    this.addRibbonIcon('newspaper', 'Open Hugo dashboard', () => void this.openDashboard())
     this.addCommand({ id: 'open-dashboard', name: 'Open dashboard', callback: () => void this.openDashboard() })
     this.addCommand({ id: 'open-post-details', name: 'Open post details', callback: () => void this.openSidebar() })
     this.addCommand({ id: 'new-post', name: 'New post', callback: () => new NewPostModal(this).open() })

@@ -29,16 +29,18 @@ Copy `main.js`, `manifest.json` and `styles.css` to `.obsidian/plugins/hugo-work
 | Setting | Default | Notes |
 |---|---|---|
 | Hugo path | Found automatically | Set it if Hugo is somewhere unusual. |
-| Server arguments | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
+| Server arguments | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Empty means the default. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
 | Required fields | `title, date` | A missing one is shown as a problem. |
 | Longest title | 60 | Chinese, Japanese and Korean characters count as two. |
 | Longest description | 160 | Counted the same way. |
 
 ## Limits
 
-- TOML and JSON front matter can be read but not edited, and cannot be used to create a translation.
+- TOML and JSON front matter can be read but not edited, and cannot be used to create a translation. If your archetype uses TOML, set the title of a new post by hand.
 - Only `.md` files are listed.
 - Preview does not properly support sites with a separate domain for each language.
+- If Obsidian crashes or is force-quit while the preview is running, the Hugo server keeps running until you stop it.
+- Translations are matched by filename or language folder. Hugo's `translationKey` field is not read.
 - Windows is untested.
 
 ## Credits
