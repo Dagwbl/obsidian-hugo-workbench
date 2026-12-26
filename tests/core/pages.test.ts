@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { buildPage, filterPages, translationPath, translationStatus } from '../../src/core/pages'
+import type { HugoSite, PageFilter } from '../../src/types'
+
+const lang = (key: string, weight: number, contentDir = 'content') => ({ key, label: key, weight, contentDir })
+const site: HugoSite = { baseUrl: 'https://h.io/', contentDir: 'content', defaultLanguage: 'en', languages: [lang('en', 1), lang('zh', 2)] }
+const dirs: HugoSite = { ...site, contentDir: 'content/en', languages: [lang('en', 1, 'content/en'), lang('zh', 2, 'content/zh')] }
+const nested: HugoSite = { ...site, languages: [lang('en', 1), lang('zh', 2, 'content/zh')] }
+const page = (path: string, inner = '', s = site) => buildPage(path, `---\n${inner}\n---\n`, s)
+const none: PageFilter = { text: '', folder: '', language: '', draft: 'all', tag: '', from: '', to: '', missingLanguage: '' }
+
+describe('buildPage', () => {
+  it('fills every field', () => {
+    const row = { path: 'content/posts/note/a.zh.md', permalink: 'https://h.io/zh/a/', kind: 'page', section: 'posts' }
+    expect(buildPage(row.path, '---\ntitle: T\ndate: 2025-01-02\ndraft: true\ntags: [a, 2, null]\n---\n', site, row)).toEqual({
+      path: row.path, title: 'T', date: '2025-01-02', draft: true, tags: ['a', '2'], folder: 'posts/note', language: 'zh',
+      translationKey: 'posts/note/a', permalink: row.permalink,
+    })
+  })
+
+  it('falls back when front matter is missing or broken', () => {
+    expect(buildPage('content/a.zh.md', 'text', site)).toMatchObject({ title: 'a', date: null, draft: false, tags: [], folder: '', permalink: null })
+    expect(page('content/a.md', 'a: [1').error).toBeTruthy()
+  })
+
+  it.each([
+    ['content/v1.2.md', site, 'en', 'v1.2'], ['content/v1.2.zh.md', site, 'zh', 'v1.2'], ['content/a.fr.md', site, 'en', 'a.fr'],
+    ['content/_index.zh.md', site, 'zh', '_index'], ['content/zh.md', site, 'en', 'zh'],
+    ['content/zh/p/a.md', dirs, 'zh', 'p/a'], ['content/en/p/a.md', dirs, 'en', 'p/a'], ['content/en/p/a.zh.md', dirs, 'zh', 'p/a'],
+    ['content/zh/a.md', nested, 'zh', 'a'], ['content/zhx/a.md', nested, 'en', 'zhx/a'],
+  ])('%s: language and key', (path, s, language, translationKey) => {
+    expect(page(path, '', s)).toMatchObject({ language, translationKey })
+  })
+
+  it.each([
+    ['2025-01-01T00:30:00+08:00', '2025-01-01'], ['"2025-01-01 23:59:00 -0800"', '2025-01-01'], ['2025-1-2', '2025-01-02'],
+    ['', null], ['soon', null], ['2025-13-01', null], ['2025', null],
+  ])('date %s is the written day', (raw, date) => expect(page('content/a.md', `date: ${raw}`).date).toBe(date))
+
+  it('keeps the written day of TOML dates', () => {
+    expect(buildPage('content/a.md', '+++\ndate = 2025-01-01T00:30:00+08:00\n+++\n', site).date).toBe('2025-01-01')
+    expect(buildPage('content/a.md', '+++\ndate = 2025-01-01\n+++\n', site).date).toBe('2025-01-01')
+  })
+
+  it('accepts a single tag, string booleans and any key case', () => {
+    expect(page('content/a.md', 'Tags: one tag\nDraft: "true"\nTitle: X')).toMatchObject({ tags: ['one tag'], draft: true, title: 'X' })
+    expect(page('content/a.md', 'draft: "false"').draft).toBe(false)
+  })
+})
+
+describe('translations', () => {
+  it('lists existing and missing languages', () => {
+    const [a, b, c] = [page('content/p/a.md'), page('content/p/a.zh.md'), page('content/q/a.zh.md')]
+    expect(translationStatus(a, [a, b, c], site)).toEqual({ existing: { en: a.path, zh: b.path }, missing: [], conflicts: [] })
+    expect(translationStatus(c, [a, b, c], site)).toEqual({ existing: { zh: c.path }, missing: ['en'], conflicts: [] })
+  })
+
+  it('reports two files claiming one language', () => {
+    const all = [page('content/about.en.md'), page('content/about.md')]
+    for (const p of all) {
+      expect(translationStatus(p, all, site)).toEqual({ existing: { en: p.path }, missing: ['zh'], conflicts: ['content/about.en.md', 'content/about.md'] })
+    }
+  })
+
+  it.each([
+    ['content/posts/a.md', 'zh', site, 'content/posts/a.zh.md'], ['content/posts/a.zh.md', 'en', site, 'content/posts/a.en.md'],
+    ['content/v1.2.md', 'zh', site, 'content/v1.2.zh.md'], ['content/en/p/a.md', 'zh', dirs, 'content/zh/p/a.md'],
+    ['content/zh/p/a.zh.md', 'en', dirs, 'content/en/p/a.en.md'], ['content/zh/a.md', 'en', nested, 'content/a.md'],
+  ])('%s to %s', (path, language, s, expected) => {
+    const from = page(path, '', s)
+    expect(translationPath(from, language, s)).toBe(expected)
+    expect(page(expected, '', s)).toMatchObject({ language, translationKey: from.translationKey })
+  })
+
+  it('rejects an unknown language', () => expect(() => translationPath(page('content/a.md'), 'fr', site)).toThrow())
+})
+
+describe('filterPages', () => {
+  const all = [
+    page('content/posts/a.md', 'title: Old\ndate: 2024-01-01\ntags: [Go]'), page('content/posts/note/b.md', 'title: Undated\ndraft: true'),
+    page('content/posts/note/b.zh.md', 'title: 新\ndate: 2025-06-01'), page('content/posts2/c.zh.md', 'title: Cafe\u0301\ndate: 2025-01-01'),
+  ]
+  const names = (f: Partial<PageFilter>) => filterPages(all, { ...none, ...f }, site).map((p) => p.path.replace(/^content\/|\.md$/g, ''))
+
+  it.each<[Partial<PageFilter>, string[]]>([
+    [{}, ['posts/note/b.zh', 'posts2/c.zh', 'posts/a', 'posts/note/b']],
+    [{ text: ' OLD ' }, ['posts/a']], [{ text: 'NOTE/' }, ['posts/note/b.zh', 'posts/note/b']], [{ text: 'caf\u00e9' }, ['posts2/c.zh']],
+    [{ folder: 'posts' }, ['posts/note/b.zh', 'posts/a', 'posts/note/b']], [{ language: 'zh' }, ['posts/note/b.zh', 'posts2/c.zh']],
+    [{ draft: 'draft' }, ['posts/note/b']], [{ draft: 'published', language: 'en' }, ['posts/a']], [{ tag: 'go' }, ['posts/a']],
+    [{ from: '2024-01-01', to: '2025-01-01' }, ['posts2/c.zh', 'posts/a']], [{ missingLanguage: 'zh' }, ['posts/a']], [{ missingLanguage: 'en' }, ['posts2/c.zh']],
+  ])('%j', (filter, expected) => expect(names(filter)).toEqual(expected))
+
+  it('does not reorder its input', () => {
+    const before = [...all]
+    filterPages(all, none, site)
+    expect(all).toEqual(before)
+  })
+})

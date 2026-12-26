@@ -1,0 +1,121 @@
+import { readFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { join } from 'node:path'
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest'
+import { findHugo, HugoCli, previewUrl } from '../../src/hugo/cli'
+import { HugoServer } from '../../src/hugo/server'
+import { isAlive, tempDir, until, write } from './helpers'
+
+const page = (title: string) => `---\ntitle: '${title}'\ndate: 2025-01-01\n---\nhi\n`
+const SITE = {
+  'hugo.yaml': `baseURL: https://example.org/blog
+title: T
+defaultContentLanguage: en
+disableKinds: [taxonomy, term, rss, sitemap]
+languages:
+  zh: {label: Chinese, weight: 2, contentDir: content_zh}
+  en: {label: English, weight: 1}
+`,
+  'layouts/single.html': 'single {{ .Title }}',
+  'layouts/list.html': 'list',
+  'layouts/home.html': 'home',
+  'archetypes/default.md': '---\ntitle: "{{ .File.ContentBaseName }}"\ndraft: true\n---\n',
+  'content/posts/a.md': page('A, "q"'),
+  'content/posts/b.zh.md': page('B'),
+  'content_zh/posts/a.md': page('甲'),
+}
+
+let binary: string
+beforeAll(async () => { binary = await findHugo('') ?? '' })
+
+describe('HugoCli', () => {
+  it('reads version, config and list', async () => {
+    const cli = new HugoCli(binary, await tempDir(SITE))
+    expect(await cli.version()).toMatch(/^hugo v\d/)
+    expect(await cli.site()).toEqual({
+      baseUrl: 'https://example.org/blog',
+      contentDir: 'content',
+      defaultLanguage: 'en',
+      languages: [
+        { key: 'en', label: 'English', weight: 1, contentDir: 'content' },
+        { key: 'zh', label: 'Chinese', weight: 2, contentDir: 'content_zh' },
+      ],
+    })
+    const links = Object.fromEntries((await cli.list()).map((row) => [row.path, row.permalink]))
+    expect(links).toEqual({
+      'content/posts/a.md': 'https://example.org/blog/posts/a/',
+      'content/posts/b.zh.md': 'https://example.org/blog/zh/posts/b/',
+      'content_zh/posts/a.md': 'https://example.org/blog/zh/posts/a/',
+    })
+  })
+
+  it('rejects with the reason when the config is broken', async () => {
+    const cli = new HugoCli(binary, await tempDir({ 'hugo.yaml': 'a: [' }))
+    await expect(cli.site()).rejects.toThrow(/^failed to load config/)
+  })
+
+  it('creates content from the archetype, in any content folder', async () => {
+    const root = await tempDir(SITE)
+    const cli = new HugoCli(binary, root)
+    for (const path of ['content/posts/new.zh.md', 'content_zh/posts/新.md', 'content/content/-x.md']) {
+      await cli.newContent(path)
+      expect(await readFile(join(root, path), 'utf8')).toContain('draft: true')
+    }
+  })
+
+  it('never overwrites, and refuses paths outside the content folders', async () => {
+    const root = await tempDir(SITE)
+    const cli = new HugoCli(binary, root)
+    await expect(cli.newContent('content/posts/a.md')).rejects.toThrow(/already exists/)
+    expect(await readFile(join(root, 'content/posts/a.md'), 'utf8')).toBe(SITE['content/posts/a.md'])
+    for (const path of [join(root, 'content/x.md'), 'content/../x.md', 'content\\..\\x.md', 'C:\\x.md', 'posts/x.md', 'content', '']) {
+      await expect(cli.newContent(path), path).rejects.toThrow(/content folder/)
+    }
+  })
+
+  it('leaves nothing behind when the archetype is broken', async () => {
+    const root = await tempDir({ ...SITE, 'archetypes/default.md': '{{ .Nope }}' })
+    const cli = new HugoCli(binary, root)
+    await expect(cli.newContent('content/posts/x.md')).rejects.toThrow(/archetype/)
+    await expect(readFile(join(root, 'content/posts/x.md'))).rejects.toThrow(/ENOENT/)
+  })
+})
+
+describe('HugoServer with Hugo', () => {
+  it('serves on another port when 1313 is busy, reports and clears a template error, and stops', async () => {
+    const blocker = createServer()
+    onTestFinished(() => { blocker.close() })
+    // Already in use is just as good.
+    await new Promise<void>((resolve) => blocker.once('error', () => resolve()).listen(1313, '127.0.0.1', resolve))
+
+    const root = await tempDir(SITE)
+    const server = new HugoServer(binary, root, ['--renderToMemory'])
+    onTestFinished(() => server.kill())
+    await server.start()
+    const { url } = server.status
+    expect(url).toMatch(/^http:\/\/localhost:\d+\/blog\/$/)
+    expect(url).not.toContain(':1313/')
+
+    const target = previewUrl('https://example.org/blog/zh/posts/a/', 'https://example.org/blog', url!)
+    expect(await (await fetch(target)).text()).toContain('single 甲')
+
+    await write(join(root, 'layouts/single.html'), '{{ .Nope }}')
+    expect((await until(server, (s) => s.error !== null)).error).toMatch(/single\.html:1:3.*Nope/)
+    expect(server.status.state).toBe('running')
+    await write(join(root, 'layouts/single.html'), 'fixed {{ .Title }}')
+    await until(server, (s) => s.error === null)
+    expect(await (await fetch(target)).text()).toContain('fixed 甲')
+
+    const pid = server.pid!
+    expect(isAlive(pid)).toBe(true)
+    await server.stop()
+    expect(isAlive(pid)).toBe(false)
+    await expect(fetch(target)).rejects.toThrow()
+  }, 20000)
+
+  it('rejects with the template error when the first build fails', async () => {
+    const server = new HugoServer(binary, await tempDir({ ...SITE, 'layouts/single.html': '{{ .Nope }}' }), ['--renderToMemory'])
+    await expect(server.start()).rejects.toThrow(/^error building site.*Nope/)
+    expect(server.status.state).toBe('failed')
+  })
+})

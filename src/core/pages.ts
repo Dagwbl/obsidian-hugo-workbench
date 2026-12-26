@@ -1,7 +1,104 @@
 import type { HugoListRow, HugoSite, PageEntry, PageFilter, TranslationStatus } from '../types'
-export function buildPage(_path: string, _text: string, _site: HugoSite, _row?: HugoListRow): PageEntry { throw new Error('todo') }
-export function translationStatus(_page: PageEntry, _all: PageEntry[], _site: HugoSite): TranslationStatus { throw new Error('todo') }
+import { getField, parseFrontMatter } from './frontmatter'
+
+const cleanDir = (dir: string) => dir.replace(/\\/g, '/').replace(/^(\.?\/)+|\/+$/g, '').replace(/^\.$/, '')
+const isInside = (path: string, dir: string) => dir === '' || path.startsWith(`${dir}/`)
+const join = (...parts: string[]) => parts.filter(Boolean).join('/')
+
+interface Location { relative: string; key: string; language: string; hasSuffix: boolean }
+
+function locate(path: string, site: HugoSite): Location {
+  const dirs = [cleanDir(site.contentDir), ...site.languages.map((l) => cleanDir(l.contentDir))]
+  const dir = dirs.filter((d) => isInside(path, d)).sort((a, b) => b.length - a.length)[0] ?? ''
+  const relative = dir ? path.slice(dir.length + 1) : path
+  const bare = relative.replace(/\.[^./]+$/, '')
+
+  const suffix = /[^/]\.([^./]+)$/.exec(bare)?.[1]
+  const named = suffix && site.languages.find((l) => l.key.toLowerCase() === suffix.toLowerCase())
+  if (named) return { relative, key: bare.slice(0, -suffix.length - 1), language: named.key, hasSuffix: true }
+
+  const owners = site.languages.filter((l) => cleanDir(l.contentDir) === dir)
+  const owner = owners.find((l) => l.key === site.defaultLanguage) ?? owners[0]
+  return { relative, key: bare, language: owner?.key ?? site.defaultLanguage, hasSuffix: false }
+}
+
+/** The calendar day as written, whatever the timezone. */
+function writtenDay(value: unknown): string | null {
+  // TOML dates keep their offset in toISOString, so this is the written day for them too.
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10)
+  const [, year, month, day] = /^\s*(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/.exec(String(value ?? '')) ?? []
+  if (!year || !month || !day || +month < 1 || +month > 12 || +day < 1 || +day > 31) return null
+  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+}
+
+function toTags(value: unknown): string[] {
+  const list: unknown[] = Array.isArray(value) ? value : [value]
+  return list.map((t) => String(t ?? '').trim()).filter(Boolean)
+}
+
+export function buildPage(path: string, text: string, site: HugoSite, row?: HugoListRow): PageEntry {
+  const { data, error } = parseFrontMatter(text)
+  const { relative, key, language } = locate(path, site)
+  const title = getField(data, 'title')
+  return {
+    path,
+    title: String(title ?? '').trim() || key.slice(key.lastIndexOf('/') + 1),
+    date: writtenDay(getField(data, 'date')),
+    draft: /^(true|t|1)$/i.test(String(getField(data, 'draft') ?? '')),
+    tags: toTags(getField(data, 'tags')),
+    folder: relative.slice(0, Math.max(0, relative.lastIndexOf('/'))),
+    language,
+    translationKey: key,
+    permalink: row?.permalink || null,
+    ...(error ? { error } : {}),
+  }
+}
+
+export function translationStatus(page: PageEntry, all: PageEntry[], site: HugoSite): TranslationStatus {
+  const existing: Record<string, string> = { [page.language]: page.path }
+  const byLanguage = new Map<string, Set<string>>([[page.language, new Set([page.path])]])
+  for (const other of all) {
+    if (other.translationKey !== page.translationKey) continue
+    existing[other.language] ??= other.path
+    const paths = byLanguage.get(other.language) ?? new Set()
+    byLanguage.set(other.language, paths.add(other.path))
+  }
+  return {
+    existing,
+    missing: site.languages.map((l) => l.key).filter((key) => !byLanguage.has(key)),
+    conflicts: [...byLanguage.values()].filter((paths) => paths.size > 1).flatMap((paths) => [...paths]).sort(),
+  }
+}
+
 /** Where the translation of `page` in `language` belongs. */
-export function translationPath(_page: PageEntry, _language: string, _site: HugoSite): string { throw new Error('todo') }
+export function translationPath(page: PageEntry, language: string, site: HugoSite): string {
+  const target = site.languages.find((l) => l.key === language)
+  if (!target) throw new Error(`"${language}" is not a language of this site`)
+  const extension = /\.[^./]+$/.exec(page.path)?.[0] ?? '.md'
+  const base = join(cleanDir(target.contentDir), page.translationKey)
+  const plain = base + extension
+  // Follow the source's naming style, but only drop the suffix where the folder alone says the language.
+  const plainWorks = !locate(page.path, site).hasSuffix && locate(plain, site).language === language
+  return plainWorks ? plain : `${base}.${language}${extension}`
+}
+
+// macOS can hand out decomposed filenames, which would not match typed text.
+const fold = (text: string) => text.normalize('NFC').toLowerCase()
+
 /** Filtered, newest first, undated last. */
-export function filterPages(_all: PageEntry[], _filter: PageFilter, _site: HugoSite): PageEntry[] { throw new Error('todo') }
+export function filterPages(all: PageEntry[], filter: PageFilter, _site: HugoSite): PageEntry[] {
+  const text = fold(filter.text.trim())
+  const tag = fold(filter.tag)
+  const translated = new Set(all.filter((p) => p.language === filter.missingLanguage).map((p) => p.translationKey))
+  return all
+    .filter((p) =>
+      (!text || fold(p.title).includes(text) || fold(p.path).includes(text))
+      && (!filter.folder || p.folder === filter.folder || p.folder.startsWith(`${filter.folder}/`))
+      && (!filter.language || p.language === filter.language)
+      && (filter.draft === 'all' || p.draft === (filter.draft === 'draft'))
+      && (!tag || p.tags.some((t) => fold(t) === tag))
+      && (!filter.from || (p.date !== null && p.date >= filter.from))
+      && (!filter.to || (p.date !== null && p.date <= filter.to))
+      && (!filter.missingLanguage || !translated.has(p.translationKey)))
+    .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || a.path.localeCompare(b.path))
+}

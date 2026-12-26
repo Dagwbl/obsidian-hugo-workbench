@@ -1,15 +1,217 @@
-import type { HugoListRow, HugoSite } from '../types'
+import { execFile } from 'node:child_process'
+import { constants } from 'node:fs'
+import { access, lstat, stat, unlink } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { delimiter, dirname, isAbsolute, join } from 'node:path'
+import type { HugoListRow, HugoSite, LanguageInfo } from '../types'
+
+const WINDOWS = process.platform === 'win32'
+
+/** Apps launched from the Dock or a desktop menu do not get the shell's PATH. */
+function installDirs(): string[] {
+  const home = homedir()
+  if (!WINDOWS) {
+    return ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/snap/bin', join(home, 'go/bin'), join(home, '.local/bin')]
+  }
+  const local = process.env.LOCALAPPDATA ?? join(home, 'AppData/Local')
+  return [
+    join(local, 'Microsoft/WinGet/Links'),
+    join(home, 'scoop/shims'),
+    join(process.env.ProgramData ?? 'C:/ProgramData', 'chocolatey/bin'),
+    join(process.env.ProgramFiles ?? 'C:/Program Files', 'Hugo/bin'),
+    'C:/Hugo/bin',
+    join(home, 'go/bin'),
+  ]
+}
+
+function pathDirs(): string[] {
+  return (process.env.PATH ?? '').split(delimiter).filter((dir) => isAbsolute(dir))
+}
+
+async function isExecutable(path: string): Promise<boolean> {
+  try {
+    await access(path, constants.X_OK)
+    return (await stat(path)).isFile()
+  } catch {
+    return false
+  }
+}
+
 /** Configured path if set, else the first hugo found on PATH or in the usual install folders. Null if none. */
-export async function findHugo(_configured: string): Promise<string | null> { throw new Error('todo') }
+export async function findHugo(configured: string): Promise<string | null> {
+  const wanted = configured.trim().replace(/^~(?=[\\/])/, () => homedir())
+  if (wanted) return await isExecutable(wanted) ? wanted : null
+  for (const dir of [...pathDirs(), ...installDirs()]) {
+    const path = join(dir, WINDOWS ? 'hugo.exe' : 'hugo')
+    if (await isExecutable(path)) return path
+  }
+  return null
+}
+
+/** Environment for Hugo, which itself looks for sass, git and go on PATH. */
+export function hugoEnv(binary: string): NodeJS.ProcessEnv {
+  const dirs = [...pathDirs(), dirname(binary), ...installDirs()]
+  return { ...process.env, PATH: [...new Set(dirs)].join(delimiter) }
+}
+
+/** The ERROR entries in Hugo's log output, with their continuation lines. Empty when there are none. */
+export function hugoErrors(log: string): string {
+  const entries: string[] = []
+  let inError = false
+  for (const line of log.split(/\r?\n/)) {
+    const level = /^(ERROR|WARN|INFO|DEBUG)\s+/.exec(line)
+    if (level) {
+      inError = level[1] === 'ERROR'
+      if (inError) entries.push(line.slice(level[0].length))
+    } else if (inError) {
+      entries[entries.length - 1] += `\n${line}`
+    }
+  }
+  const messages = [...new Set(entries.map((entry) => entry.trimEnd()))]
+  const useful = messages.filter((message) => !/^logged \d+ error\(s\)$/.test(message))
+  return (useful.length ? useful : messages).join('\n')
+}
+
 export class HugoCli {
   constructor(readonly binary: string, readonly siteRoot: string) {}
-  async version(): Promise<string> { throw new Error('todo') }
-  async site(): Promise<HugoSite> { throw new Error('todo') }
-  async list(): Promise<HugoListRow[]> { throw new Error('todo') }
+
+  async version(): Promise<string> {
+    return (await this.run(['version'])).trim()
+  }
+
+  async site(): Promise<HugoSite> {
+    return parseHugoConfig(await this.run(['config', '--format', 'json']))
+  }
+
+  async list(): Promise<HugoListRow[]> {
+    return parseHugoList(await this.run(['list', 'all']))
+  }
+
   /** `path` is vault-relative and includes the content dir. Rejects with Hugo's own message; never overwrites. */
-  async newContent(_path: string): Promise<void> { throw new Error('todo') }
+  async newContent(path: string): Promise<void> {
+    const { languages } = await this.site()
+    const inContent = languages.some(({ contentDir }) => path.startsWith(`${contentDir}/`))
+    if (!inContent || path.includes('\\') || path.split('/').includes('..')) {
+      throw new Error(`"${path}" is not inside a content folder of this site.`)
+    }
+    const target = join(this.siteRoot, path)
+    if (await lstat(target).catch(() => null)) throw new Error(`${path} already exists.`)
+
+    // The content dir stays in the argument: without it Hugo may pick another language's folder.
+    const failure = await this.run(['new', 'content', '--', path]).then(() => null, (error: Error) => error)
+    const created = await stat(target).catch(() => null)
+    if (failure) {
+      // Hugo also exits 1 for unrelated site errors after writing a good file.
+      if (created?.isFile() && created.size > 0) return
+      // A broken archetype leaves an empty file, which would block the next attempt.
+      if (created?.isFile()) await unlink(target)
+      throw failure
+    }
+    if (!created) throw new Error(`Hugo did not create ${path}.`)
+  }
+
+  private run(args: string[]): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const options = {
+        cwd: this.siteRoot, env: hugoEnv(this.binary), encoding: 'utf8', maxBuffer: Infinity, windowsHide: true,
+      } as const
+      execFile(this.binary, args, options, (error, stdout, stderr) => {
+        if (error) reject(new Error(hugoErrors(stderr) || stderr.trim() || error.message))
+        else resolve(stdout)
+      })
+    })
+  }
 }
-export function parseHugoList(_csv: string): HugoListRow[] { throw new Error('todo') }
-export function parseHugoConfig(_json: string): HugoSite { throw new Error('todo') }
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  const cell = /(?:"((?:[^"]|"")*)"|([^,\r\n]*))(,|\r?\n|$)/y
+  while (cell.lastIndex < text.length) {
+    const match = cell.exec(text)
+    if (!match) throw new Error('Hugo printed a page list that cannot be read.')
+    row.push(match[1] !== undefined ? match[1].replaceAll('""', '"') : match[2] ?? '')
+    if (match[3] === ',' && cell.lastIndex < text.length) continue
+    rows.push(row)
+    row = []
+  }
+  return rows
+}
+
+export function parseHugoList(csv: string): HugoListRow[] {
+  const start = csv.search(/^(?=.*\bpath\b)(?=.*\bpermalink\b)[\w,]+\r?$/m)
+  if (start < 0) throw new Error('Hugo did not print a page list.')
+  const [header = [], ...rows] = parseCsv(csv.slice(start))
+  const column = (name: string) => {
+    const index = header.indexOf(name)
+    return (row: string[]) => row[index] ?? ''
+  }
+  const path = column('path'), permalink = column('permalink'), kind = column('kind'), section = column('section')
+  return rows.filter((row) => path(row)).map((row) => ({
+    path: path(row).replaceAll('\\', '/'), permalink: permalink(row), kind: kind(row), section: section(row),
+  }))
+}
+
+interface RawMount {
+  source?: string
+  target?: string
+  lang?: string
+  sites?: { matrix?: { languages?: string[] | null } }
+}
+
+interface RawConfig {
+  baseurl?: string
+  contentdir?: string
+  defaultcontentlanguage?: string
+  languages?: Record<string, {
+    label?: string; languagename?: string; weight?: number; contentdir?: string; disabled?: boolean
+  }> | null
+  module?: { mounts?: RawMount[] | null } | null
+}
+
+function cleanDir(dir: string): string {
+  return dir.replaceAll('\\', '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '')
+}
+
+export function parseHugoConfig(json: string): HugoSite {
+  let raw: RawConfig
+  try {
+    raw = JSON.parse(json.slice(Math.max(0, json.search(/^\{/m)))) as RawConfig
+  } catch {
+    throw new Error('Hugo printed a config that cannot be read.')
+  }
+  const contentDir = cleanDir(raw.contentdir || 'content')
+  const defaultLanguage = raw.defaultcontentlanguage || 'en'
+
+  // Recent versions leave languages.x.contentdir out and list it as a mount instead.
+  const mounts = (raw.module?.mounts ?? []).filter((mount) => mount.source && mount.target === 'content')
+  const mountLanguages = (mount: RawMount) => mount.sites?.matrix?.languages ?? (mount.lang ? [mount.lang] : [])
+  const dirFor = (key: string) =>
+    (mounts.find((mount) => mountLanguages(mount).includes(key))
+      ?? mounts.find((mount) => !mountLanguages(mount).length))?.source ?? contentDir
+
+  const languages = Object.entries(raw.languages ?? {})
+    .filter(([, language]) => !language.disabled)
+    .map(([key, language]): LanguageInfo => ({
+      key,
+      label: language.label || language.languagename || key,
+      weight: language.weight ?? 0,
+      contentDir: cleanDir(language.contentdir || dirFor(key)),
+    }))
+    // Like Hugo: no weight goes last, ties by key.
+    .sort((a, b) => (a.weight || Infinity) - (b.weight || Infinity) || (a.key < b.key ? -1 : 1))
+  if (!languages.length) {
+    languages.push({ key: defaultLanguage, label: defaultLanguage, weight: 0, contentDir: cleanDir(dirFor(defaultLanguage)) })
+  }
+  return { baseUrl: raw.baseurl ?? '', contentDir, defaultLanguage, languages }
+}
+
 /** Moves a permalink from the site's base URL to the running server's. */
-export function previewUrl(_permalink: string, _baseUrl: string, _serverUrl: string): string { throw new Error('todo') }
+export function previewUrl(permalink: string, baseUrl: string, serverUrl: string): string {
+  const base = baseUrl.replace(/\/*$/, '/')
+  const server = serverUrl.replace(/\/*$/, '/')
+  if (`${permalink}/` === base) return server
+  if (permalink.startsWith(base)) return server + permalink.slice(base.length)
+  const { pathname, search, hash } = new URL(permalink, server)
+  return new URL(pathname + search + hash, server).href
+}

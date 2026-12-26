@@ -1,0 +1,272 @@
+import { Component, FileSystemAdapter, TFile } from 'obsidian'
+import type { TAbstractFile } from 'obsidian'
+import { parseFrontMatter } from '../core/frontmatter'
+import { buildPage, translationStatus } from '../core/pages'
+import { findHugo, HugoCli } from '../hugo/cli'
+import type HugoWorkbenchPlugin from '../main'
+import type { HugoListRow, HugoSite, PageEntry, TranslationStatus } from '../types'
+import { cleanDir, messageOf } from './util'
+
+const LIST_DELAY = 2000
+const RELOAD_DELAY = 1000
+const READ_BATCH = 50
+const CONFIG_FILE = /^(?:(?:hugo|config)\.(?:ya?ml|toml|json)|config\/.+)$/
+
+const FALLBACK_SITE: HugoSite = {
+  baseUrl: '',
+  contentDir: 'content',
+  defaultLanguage: 'en',
+  languages: [{ key: 'en', label: 'English', weight: 1, contentDir: 'content' }],
+}
+
+/** Every content page, kept in step with the vault and with Hugo. */
+export class PageStore extends Component {
+  site: HugoSite
+  cli: HugoCli | null = null
+  version: string | null = null
+  /** False until the files have been read once. */
+  ready = false
+
+  private readonly pages = new Map<string, PageEntry>()
+  private rows = new Map<string, HugoListRow>()
+  /** Front matter as last seen, to tell body edits from edits that matter here. */
+  private readonly heads = new Map<string, string>()
+  /** Latest read per path. A slower, older read finds another number here and is dropped. */
+  private readonly reads = new Map<string, number>()
+  private readCount = 0
+  private groups: Map<string, PageEntry[]> | null = null
+  private generation = 0
+  private readonly listeners = new Set<() => void>()
+  private connectProblem: string | null = null
+  private listProblem: string | null = null
+  private listTimer: number | null = null
+  private reloadTimer: number | null = null
+  private listing: Promise<void> | null = null
+  private listAgain = false
+
+  constructor(private readonly plugin: HugoWorkbenchPlugin) {
+    super()
+    this.site = plugin.settings.lastSite ?? FALLBACK_SITE
+  }
+
+  /** Call once the workspace is ready: before that, Obsidian reports every existing file as new. */
+  start() {
+    const { vault } = this.plugin.app
+    this.registerEvent(vault.on('create', (file) => this.changed(file)))
+    this.registerEvent(vault.on('modify', (file) => this.changed(file)))
+    this.registerEvent(vault.on('delete', (file) => this.removed(file.path)))
+    // Moving a folder also reports each file inside it.
+    this.registerEvent(vault.on('rename', (file, oldPath) => {
+      this.removed(oldPath)
+      this.changed(file)
+    }))
+    void this.reload()
+  }
+
+  onunload() {
+    this.generation++
+    this.reads.clear()
+    this.listeners.clear()
+    this.cli = null
+    if (this.listTimer !== null) window.clearTimeout(this.listTimer)
+    if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer)
+  }
+
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  emit() { for (const listener of [...this.listeners]) listener() }
+
+  get all(): PageEntry[] { return [...this.pages.values()] }
+
+  /** Why Hugo data is missing or old, in plain words. */
+  get problem(): string | null { return this.connectProblem ?? this.listProblem }
+
+  /** True while addresses may still change. */
+  get updating(): boolean { return this.listTimer !== null || this.listing !== null }
+
+  get contentDirs(): string[] {
+    return [...new Set([this.site.contentDir, ...this.site.languages.map((l) => l.contentDir)].map(cleanDir))]
+  }
+
+  get(path: string): PageEntry | undefined { return this.pages.get(path) }
+
+  isContent(path: string): boolean {
+    return /\.md$/i.test(path) && this.contentDirs.some((dir) => dir === '' || path.startsWith(`${dir}/`))
+  }
+
+  build(path: string, text: string): PageEntry {
+    return buildPage(path, text, this.site, this.rows.get(path.normalize('NFC')))
+  }
+
+  statusOf(page: PageEntry): TranslationStatus {
+    if (!this.groups) {
+      this.groups = new Map()
+      for (const p of this.pages.values()) {
+        const group = this.groups.get(p.translationKey)
+        if (group) group.push(p)
+        else this.groups.set(p.translationKey, [p])
+      }
+    }
+    return translationStatus(page, this.groups.get(page.translationKey) ?? [], this.site)
+  }
+
+  /** Reads the site settings, all pages and their addresses again. */
+  async reload() {
+    const generation = ++this.generation
+    const stale = () => generation !== this.generation
+    // Asking Hugo takes a moment, so show files at once if the languages are known from last time.
+    if (!this.ready && this.plugin.settings.lastSite) await this.scan(stale)
+    if (stale()) return
+    await this.connect(stale)
+    if (stale()) return
+    await this.scan(stale)
+    if (stale()) return
+    await this.refreshList()
+  }
+
+  async refreshList(): Promise<void> {
+    if (this.listTimer !== null) window.clearTimeout(this.listTimer)
+    this.listTimer = null
+    if (this.listing) {
+      this.listAgain = true
+      return this.listing
+    }
+    if (!this.cli) return this.emit()
+    this.listing = this.runList()
+    try { await this.listing } finally {
+      this.listing = null
+      this.emit()
+    }
+  }
+
+  private async runList() {
+    do {
+      this.listAgain = false
+      const { cli } = this
+      if (!cli) return
+      try {
+        const rows = await cli.list()
+        if (cli !== this.cli) continue
+        // Hugo reports names as the disk stores them, which on a Mac may be decomposed. Obsidian composes them.
+        this.rows = new Map(rows.map((row) => [row.path.normalize('NFC'), row]))
+        this.listProblem = null
+      } catch (e) {
+        if (cli !== this.cli) continue
+        this.listProblem = `Hugo could not list the pages, so addresses may be missing or old. ${messageOf(e)}`
+      }
+      for (const [path, page] of this.pages) {
+        this.pages.set(path, { ...page, permalink: this.rows.get(path.normalize('NFC'))?.permalink || null })
+      }
+      this.groups = null
+    } while (this.listAgain)
+  }
+
+  private async connect(stale: () => boolean) {
+    const { settings } = this.plugin
+    let cli: HugoCli | null = null
+    let version: string | null = null
+    let site: HugoSite | null = null
+    let problem: string | null = null
+    try {
+      const { adapter } = this.plugin.app.vault
+      if (!(adapter instanceof FileSystemAdapter)) throw new Error('The vault is not a folder on this computer.')
+      const binary = await findHugo(settings.hugoPath)
+      if (binary) {
+        cli = new HugoCli(binary, adapter.getBasePath())
+        version = await cli.version()
+        site = await cli.site()
+      } else {
+        const languages = settings.lastSite ? '' : 'the languages are unknown, and '
+        problem = settings.hugoPath
+          ? `Hugo was not found at ${settings.hugoPath}. Correct the Hugo path in the settings, or clear it to search automatically.`
+          : 'Hugo was not found. Install it, or set the Hugo path in the settings.'
+        problem += ` Until then ${languages}there are no page addresses, new posts or preview.`
+      }
+    } catch (e) {
+      problem = `Hugo could not read this site's settings. ${messageOf(e)}`
+    }
+    if (stale()) return
+    this.cli = cli
+    this.version = version
+    this.connectProblem = problem
+    if (!site) return
+    this.site = site
+    if (JSON.stringify(settings.lastSite) !== JSON.stringify(site)) {
+      settings.lastSite = site
+      await this.plugin.saveSettings()
+    }
+  }
+
+  private async scan(stale: () => boolean) {
+    const files = this.plugin.app.vault.getMarkdownFiles().filter((file) => this.isContent(file.path))
+    const paths = new Set(files.map((file) => file.path))
+    for (const path of [...this.pages.keys()]) if (!paths.has(path)) this.forget(path)
+    for (let i = 0; i < files.length; i += READ_BATCH) {
+      await Promise.all(files.slice(i, i + READ_BATCH).map((file) => this.read(file)))
+      if (stale()) return
+    }
+    this.ready = true
+    this.emit()
+  }
+
+  /** Returns whether anything outside the body changed. */
+  private async read(file: TFile): Promise<boolean> {
+    const { path } = file
+    const id = ++this.readCount
+    this.reads.set(path, id)
+    let text: string
+    try {
+      text = await this.plugin.app.vault.cachedRead(file)
+    } catch (e) {
+      // The file can vanish between the event and the read; the delete event tidies up.
+      console.warn(`Hugo Workbench could not read ${path}`, e)
+      return false
+    }
+    if (this.reads.get(path) !== id || file.path !== path) return false
+    const head = text.slice(0, parseFrontMatter(text).bodyStart)
+    const changed = this.heads.get(path) !== head || !this.pages.has(path)
+    this.heads.set(path, head)
+    this.pages.set(path, this.build(path, text))
+    this.groups = null
+    return changed
+  }
+
+  private changed(file: TAbstractFile) {
+    if (CONFIG_FILE.test(file.path)) this.scheduleReload()
+    if (!(file instanceof TFile) || !this.isContent(file.path)) return
+    void this.read(file).then((changed) => { if (changed) this.scheduleList() })
+  }
+
+  private removed(path: string) {
+    if (CONFIG_FILE.test(path)) this.scheduleReload()
+    const known = this.pages.has(path)
+    this.forget(path)
+    if (known) this.scheduleList()
+  }
+
+  private forget(path: string) {
+    this.pages.delete(path)
+    this.heads.delete(path)
+    this.reads.delete(path)
+    this.groups = null
+  }
+
+  private scheduleList() {
+    if (this.cli) {
+      if (this.listTimer !== null) window.clearTimeout(this.listTimer)
+      this.listTimer = window.setTimeout(() => void this.refreshList(), LIST_DELAY)
+    }
+    this.emit()
+  }
+
+  private scheduleReload() {
+    if (this.reloadTimer !== null) window.clearTimeout(this.reloadTimer)
+    this.reloadTimer = window.setTimeout(() => {
+      this.reloadTimer = null
+      void this.reload()
+    }, RELOAD_DELAY)
+  }
+}

@@ -1,0 +1,215 @@
+import { debounce, ItemView, Notice, setIcon, ToggleComponent } from 'obsidian'
+import type { WorkspaceLeaf } from 'obsidian'
+import { checkPage, slugify } from '../core/checks'
+import { getField, parseFrontMatter } from '../core/frontmatter'
+import type HugoWorkbenchPlugin from '../main'
+import type { CheckResult, PageEntry, ParsedFrontMatter } from '../types'
+import { editValue } from './actions'
+import { renderLanguageChips } from './chips'
+import { iconButton, isWebUrl, keepFocus, messageOf } from './util'
+
+export const SIDEBAR_VIEW = 'hugo-workbench-post'
+
+const CHECK_ICONS: Record<CheckResult['level'], [icon: string, label: string]> = {
+  error: ['circle-x', 'Problem'],
+  warn: ['alert-triangle', 'Warning'],
+  ok: ['check', 'Fine'],
+}
+const CHECK_ORDER: CheckResult['level'][] = ['error', 'warn', 'ok']
+
+export class SidebarView extends ItemView {
+  private slugInput: HTMLInputElement | null = null
+  private savedSlug = ''
+  private shownPath: string | null = null
+  private request = 0
+  /** Waits a little so that a click which also ends a slug edit still lands on its button. */
+  private readonly refresh = debounce(() => void this.update(), 150)
+
+  constructor(leaf: WorkspaceLeaf, private readonly plugin: HugoWorkbenchPlugin) { super(leaf) }
+
+  getViewType() { return SIDEBAR_VIEW }
+  getDisplayText() { return 'Hugo post' }
+  getIcon() { return 'file-check' }
+
+  async onOpen() {
+    this.contentEl.addClass('hwb-sidebar')
+    this.registerEvent(this.app.workspace.on('file-open', () => this.refresh()))
+    this.register(this.plugin.store.onChange(this.refresh))
+    await this.update()
+  }
+
+  async onClose() {
+    this.request++
+    this.refresh.cancel()
+  }
+
+  private async update() {
+    const { store } = this.plugin
+    const request = ++this.request
+    const file = this.app.workspace.getActiveFile()
+    if (!file || !store.isContent(file.path)) {
+      this.renderEmpty(file ? 'This file is not a page of the Hugo site.' : 'Open a page to see its details.')
+      return
+    }
+    let text: string
+    try {
+      text = await this.app.vault.cachedRead(file)
+    } catch (e) {
+      if (request === this.request) this.renderEmpty(`This file could not be read. ${messageOf(e)}`)
+      return
+    }
+    if (request !== this.request) return
+    // Do not wipe a slug while it is being typed. Leaving the field refreshes again.
+    if (this.shownPath === file.path && this.isEditingSlug()) return
+    const page = store.build(file.path, text)
+    const fm = parseFrontMatter(text)
+    keepFocus(this.contentEl, () => this.render(page, fm))
+  }
+
+  private isEditingSlug() {
+    const input = this.slugInput
+    return !!input && input.doc.activeElement === input && input.value.trim() !== this.savedSlug
+  }
+
+  private renderEmpty(message: string) {
+    this.shownPath = null
+    this.slugInput = null
+    this.contentEl.empty()
+    this.contentEl.createDiv({ cls: 'hwb-empty', text: message })
+  }
+
+  private render(page: PageEntry, fm: ParsedFrontMatter) {
+    this.contentEl.empty()
+    this.shownPath = page.path
+
+    const header = this.contentEl.createDiv({ cls: 'hwb-post-header' })
+    header.createDiv({ cls: 'hwb-post-title', text: page.title })
+    header.createDiv({ cls: 'hwb-post-path', text: page.path })
+
+    const locked = fm.error ? 'The front matter has a mistake, so it can only be edited in the note. See the checks below.'
+      : fm.format === 'toml' || fm.format === 'json' ? `${fm.format.toUpperCase()} front matter can only be edited in the note.`
+      : null
+    if (locked) {
+      const notice = this.contentEl.createDiv({ cls: 'hwb-notice' })
+      setIcon(notice.createSpan({ cls: 'hwb-notice-icon' }), 'lock')
+      notice.createSpan({ cls: 'hwb-notice-text', text: locked })
+    }
+
+    this.renderDraft(page, !!locked)
+    this.renderSlug(page, fm, !!locked)
+    this.renderUrl(page)
+
+    if (this.plugin.store.site.languages.length > 1) renderLanguageChips(this.section('Translations'), this.plugin, page)
+
+    this.renderChecks(fm)
+  }
+
+  private section(name: string) {
+    const section = this.contentEl.createEl('section', { cls: 'hwb-section' })
+    section.createEl('h6', { text: name })
+    return section
+  }
+
+  private renderDraft(page: PageEntry, locked: boolean) {
+    const section = this.section('Draft')
+    section.addClass('hwb-draft')
+    const toggle = new ToggleComponent(section).setValue(page.draft).setDisabled(locked)
+    toggle.toggleEl.setAttribute('aria-label', 'Draft')
+    toggle.toggleEl.dataset.focusKey = 'draft'
+    toggle.onChange((draft) => {
+      // Refreshing after a failure puts the switch back to what the file says.
+      void editValue(this.app, page.path, 'draft', draft).then((saved) => { if (!saved) this.refresh() })
+    })
+  }
+
+  private renderSlug(page: PageEntry, fm: ParsedFrontMatter, locked: boolean) {
+    const section = this.section('Slug')
+    const saved = String(getField(fm.data, 'slug') ?? '').trim()
+    const row = section.createDiv({ cls: 'hwb-field' })
+    const input = row.createEl('input', {
+      type: 'text', value: saved, placeholder: 'Not set',
+      attr: { 'aria-label': 'Slug', spellcheck: 'false', 'data-focus-key': 'slug' },
+    })
+    input.disabled = locked
+    this.slugInput = input
+    this.savedSlug = saved
+
+    let committed = saved
+    const commit = async () => {
+      const value = input.value.trim()
+      if (value !== committed) {
+        const before = committed
+        committed = value
+        if (!await editValue(this.app, page.path, 'slug', value)) {
+          committed = before
+          input.value = before
+        }
+        if (this.slugInput === input) this.savedSlug = committed
+      }
+      this.refresh()
+    }
+    input.addEventListener('blur', () => void commit())
+    input.addEventListener('keydown', (evt) => {
+      // Enter also confirms a word in Chinese and Japanese input methods.
+      if (evt.isComposing) return
+      if (evt.key === 'Enter') void commit()
+      if (evt.key === 'Escape') {
+        evt.stopPropagation()
+        input.value = committed
+      }
+    })
+
+    const suggest = iconButton(row, 'wand-2', 'Suggest from the title', () => {
+      input.value = slugify(page.title)
+      input.focus()
+      input.select()
+    })
+    suggest.disabled = locked
+    // Keep focus in the field, or leaving it would save the old text first.
+    suggest.addEventListener('mousedown', (evt) => evt.preventDefault())
+    if (getField(fm.data, 'url')) section.createDiv({ cls: 'hwb-hint', text: 'This page also sets "url", which wins over the slug.' })
+  }
+
+  private renderUrl(page: PageEntry) {
+    const { store } = this.plugin
+    const section = this.section(page.draft ? 'Address once published' : 'Live address')
+    const url = page.permalink
+    if (url) {
+      const row = section.createDiv({ cls: 'hwb-field' })
+      row.createSpan({ cls: 'hwb-url', text: readable(url), title: url })
+      iconButton(row, 'copy', 'Copy address', () => {
+        navigator.clipboard.writeText(url).then(
+          () => new Notice('Address copied.'),
+          (e: unknown) => new Notice(`The address was not copied. ${messageOf(e)}`),
+        )
+      }).dataset.focusKey = 'copy'
+      if (isWebUrl(url)) iconButton(row, 'external-link', 'Open in browser', () => window.open(url)).dataset.focusKey = 'browse'
+      if (store.updating) section.createDiv({ cls: 'hwb-hint', text: 'Checking with Hugo…' })
+    } else {
+      section.createDiv({
+        cls: 'hwb-hint',
+        text: store.updating ? 'Asking Hugo for the address…' : store.problem ?? (store.cli ? 'Hugo gives this page no address.' : 'Looking for Hugo…'),
+      })
+    }
+    section.createEl('button', { text: 'Preview', attr: { type: 'button', 'data-focus-key': 'preview' } })
+      .addEventListener('click', () => void this.plugin.openPreview(page.path))
+  }
+
+  private renderChecks(fm: ParsedFrontMatter) {
+    const { requiredFields, titleMax, descriptionMax } = this.plugin.settings
+    const list = this.section('Checks').createEl('ul', { cls: 'hwb-checks' })
+    const results = checkPage(fm, { requiredFields, titleMax, descriptionMax })
+      .sort((a, b) => CHECK_ORDER.indexOf(a.level) - CHECK_ORDER.indexOf(b.level))
+    for (const { level, message } of results) {
+      const item = list.createEl('li', { cls: `hwb-check is-${level}` })
+      const [icon, label] = CHECK_ICONS[level]
+      setIcon(item.createSpan({ cls: 'hwb-check-icon', attr: { role: 'img', 'aria-label': label } }), icon)
+      item.createSpan({ text: message.charAt(0).toUpperCase() + message.slice(1) })
+    }
+  }
+}
+
+/** Percent-encoded Chinese and the like, shown as text. */
+function readable(url: string): string {
+  try { return decodeURI(url) } catch { return url }
+}
