@@ -2,15 +2,18 @@ import { MarkdownView, Modal, Notice, Setting } from 'obsidian'
 import { defaultMessage, isMedia, mentions, summarize, toPublishPage } from '../core/publish'
 import type { PublishPage } from '../core/publish'
 import type HugoWorkbenchPlugin from '../main'
+import type { PageState } from '../types'
 import { Git, NotPushedError } from '../publish/git'
 import type { Change, PublishStep, RepoStatus } from '../publish/git'
+import type { ContentProblem } from '../core/content'
 import { editValue } from './actions'
+import { FixContentModal, openAtLine, pageProblems, renderProblems } from './content'
 import { messageOf } from './util'
 
 const STEPS: Record<PublishStep, string> = { commit: 'Committing…', sync: 'Checking the remote for new commits…', push: 'Pushing…' }
 const KINDS: Record<Change['kind'], string> = { new: 'New', changed: 'Changed', deleted: 'Deleted' }
 
-interface Loaded { git: Git; status: RepoStatus; pages: PublishPage[]; media: Change[]; other: Change[] }
+interface Loaded { git: Git; status: RepoStatus; pages: PublishPage[]; media: Change[]; other: Change[]; problems: Map<string, ContentProblem[]> }
 
 /** Shows everything that would go online, then commits and pushes what is ticked. */
 export class PublishModal extends Modal {
@@ -25,9 +28,10 @@ export class PublishModal extends Modal {
   private messageInput: HTMLInputElement | null = null
   private button: HTMLButtonElement | null = null
   private errorEl: HTMLElement | null = null
+  private warningEl: HTMLElement | null = null
 
   /** The page this was opened from, as a site path. */
-  private readonly only: string | undefined
+  private only: string | undefined
 
   constructor(private readonly plugin: HugoWorkbenchPlugin, page?: string) {
     super(plugin.app)
@@ -62,17 +66,20 @@ export class PublishModal extends Modal {
       const status = await git.status()
       const pages: PublishPage[] = [], media: Change[] = [], other: Change[] = []
       const texts = new Map<string, string>()
+      const problems = new Map<string, ContentProblem[]>()
       for (const change of status.changes) {
         // Git and this window use site paths; some of those files may not be in the vault.
         const inVault = store.toVault(change.path)
         if (inVault !== null && store.isContent(inVault)) {
           const text = change.kind === 'deleted' ? '' : await vault.adapter.read(inVault)
           texts.set(change.path, text)
-          pages.push({ ...toPublishPage(change.kind, store.build(inVault, text)), path: change.path })
+          const page = store.build(inVault, text)
+          if (change.kind !== 'deleted') problems.set(change.path, await pageProblems(this.plugin, page, text))
+          pages.push({ ...toPublishPage(change.kind, page, store.site), path: change.path })
         } else (isMedia(change.path, store.siteContentDirs) ? media : other).push(change)
       }
       if (this.closed) return
-      this.loaded = { git, status, pages, media, other }
+      this.loaded = { git, status, pages, media, other, problems }
       this.chosen ??= this.firstChoice(texts)
       this.render()
     } catch (e) {
@@ -120,6 +127,7 @@ export class PublishModal extends Modal {
         this.changed(false)
       })
     })
+    this.warningEl = contentEl.createDiv({ cls: 'hwb-notice', attr: { role: 'status' } })
     this.errorEl = contentEl.createEl('pre', { cls: 'hwb-publish-error', attr: { role: 'alert', tabindex: '0' } })
     this.errorEl.hide()
     const footer = contentEl.createDiv({ cls: 'modal-button-container' })
@@ -130,7 +138,7 @@ export class PublishModal extends Modal {
     this.changed()
   }
 
-  private group(parent: HTMLElement, name: string, items: (Change & { label?: string; draft?: boolean })[]) {
+  private group(parent: HTMLElement, name: string, items: (Change & { label?: string; draft?: boolean; state?: PageState })[]) {
     if (!items.length) return
     const chosen = this.chosen!
     const section = parent.createEl('fieldset', { cls: 'hwb-publish-group' })
@@ -152,7 +160,7 @@ export class PublishModal extends Modal {
       sync()
       this.changed()
     })
-    for (const { path, kind, label, draft } of items) {
+    for (const { path, kind, label, draft, state } of items) {
       const row = section.createDiv({ cls: 'hwb-publish-row' })
       const main = row.createEl('label')
       const box = main.createEl('input', { type: 'checkbox' })
@@ -172,9 +180,36 @@ export class PublishModal extends Modal {
           .addEventListener('click', () => void this.markReady(path))
         row.createSpan({ cls: 'hwb-badge', text: 'Draft' })
       }
+      if (state === 'scheduled' || state === 'expired') row.createSpan({ cls: 'hwb-badge', text: state === 'scheduled' ? 'Scheduled' : 'Expired' })
       row.createSpan({ cls: `hwb-badge is-${kind}`, text: KINDS[kind] })
+      this.problemList(section, path)
     }
     sync()
+  }
+
+  /** What readers would see broken in one page, folded in. */
+  private problemList(parent: HTMLElement, path: string) {
+    const problems = this.loaded!.problems.get(path) ?? []
+    if (!problems.length) return
+    const vaultPath = this.plugin.store.toVault(path) ?? path
+    const details = parent.createEl('details', { cls: 'hwb-publish-problems' })
+    details.createEl('summary', { text: problems.length === 1 ? '1 thing will look different on your site' : `${problems.length} things will look different on your site` })
+    renderProblems(details, problems, (line) => {
+      this.close()
+      void openAtLine(this.app, vaultPath, line)
+    })
+    if (!problems.some((p) => p.fix ?? p.needsFolder)) return
+    details.createEl('button', { text: 'Convert links and images…', attr: { type: 'button' } })
+      .addEventListener('click', () => new FixContentModal(this.plugin, vaultPath, (now, touched) => this.converted(path, now, touched)).open())
+  }
+
+  /** Keeps a page ticked when it got a new name, along with what was changed for it. */
+  private converted(before: string, page: string, touched: string[]) {
+    if (this.closed) return
+    const inSite = (path: string) => this.plugin.store.toSite(path) ?? path
+    if (this.only === before) this.only = inSite(page)
+    if (this.chosen?.has(before)) for (const path of touched) this.chosen.add(inSite(path))
+    void this.load()
   }
 
   private async markReady(path: string) {
@@ -200,6 +235,14 @@ export class PublishModal extends Modal {
       if (resetMessage) this.messageInput.value = this.message ?? ''
     }
     this.summaryEl?.setText(summarize(pages, files.length) || (status.unpushed.length ? 'Only the earlier commits' : 'Nothing is ticked'))
+    const affected = pages.map((p) => this.loaded!.problems.get(p.path) ?? []).filter((list) => list.length)
+    const comments = affected.flat().filter((p) => p.level === 'error').length
+    this.warningEl?.toggle(affected.length > 0)
+    this.warningEl?.toggleClass('is-error', comments > 0)
+    this.warningEl?.setText([
+      comments ? `Readers will see ${comments === 1 ? '1 Obsidian comment' : `${comments} Obsidian comments`}.` : '',
+      affected.length ? `${affected.length === 1 ? '1 ticked page' : `${affected.length} ticked pages`} will look different on your site. Open the lists above to see how.` : '',
+    ].filter(Boolean).join(' '))
     if (this.button) {
       this.button.disabled = this.plugin.publishing || (!count && !status.unpushed.length)
       this.button.setText(this.ignoreBuild ? 'Publish anyway' : `Publish to ${status.upstream}`)
@@ -261,12 +304,15 @@ export class PublishModal extends Modal {
     contentEl.empty()
     contentEl.createEl('p', { text: `Pushed to ${status.upstream}. ${status.buildsUrl ? 'Your site changes once GitHub has finished building it, if it builds from this branch.' : 'Your site changes once your host has built it.'}`, attr: { role: 'status' } })
     const links = pages.flatMap((p) => {
-      const url = p.draft || p.kind === 'deleted' ? null : this.plugin.store.get(this.plugin.store.toVault(p.path) ?? '')?.permalink
+      const url = p.state !== 'live' || p.kind === 'deleted' ? null : this.plugin.store.get(this.plugin.store.toVault(p.path) ?? '')?.permalink
       return url ? [{ url, title: p.title }] : []
     })
     if (links.length) {
       const list = contentEl.createEl('ul', { cls: 'hwb-publish-links' })
       for (const { url, title } of links) list.createEl('li').createEl('a', { text: title, href: url })
+    }
+    if (pages.some((p) => p.state === 'scheduled' && p.kind !== 'deleted')) {
+      contentEl.createEl('p', { cls: 'hwb-hint', text: 'Scheduled pages go online the first time your host builds the site after their date. A host that only builds when you publish needs another publish then.' })
     }
     const footer = contentEl.createDiv({ cls: 'modal-button-container' })
     const { buildsUrl } = status

@@ -39,5 +39,9 @@ Desktop only. TypeScript, Obsidian DOM API, no UI framework. MIT with Front Matt
 - **Home and post types.** Replaces a homepage note and QuickAdd for a Hugo site, not in general: no macros, no scripts. A type is one path pattern, an archetype and a language. A type without a title opens today's page in whatever language it exists, so a second diary is never started. Drafts on the home page come from the main sections only, or diary drafts would fill it.
 - **A folder for a post.** Uses the same steps as moving. Refused if the folder already holds other pages, because they would stop being pages.
 
+- **Obsidian syntax.** Reported, not blocked, because themes and scripts can handle more than we can see. Notes are the site's source, so nothing is converted without being shown first, and never while publishing. Images are copied, not moved: other notes may use them. A link becomes `[b](b.md)` where Hugo resolves it, because that also works in Obsidian, and `relref` elsewhere.
+- **Scheduled and expired.** Taken from `hugo list all`, which knows the site's timezone and date settings; the front matter fills in until it answers.
+- **Hugo path.** Stored per computer. The old shared value is taken over only where it works, and stays in the file for other computers.
+
 ## Not yet
 Media library, tag cleanup, shortcode inserter. **Never:** AI features, other site generators.

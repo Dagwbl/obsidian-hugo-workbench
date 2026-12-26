@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPage, expectsTranslation, filterPages, MAIN_SECTIONS, translationPath, translationStatus } from '../../src/core/pages'
+import { buildPage, expectsTranslation, filterPages, MAIN_SECTIONS, pageState, translationPath, translationStatus } from '../../src/core/pages'
 import type { HugoSite, PageEntry, PageFilter } from '../../src/types'
 
 const lang = (key: string, weight: number, contentDir = 'content') => ({ key, label: key, weight, contentDir })
@@ -11,9 +11,9 @@ const none: PageFilter = { text: '', folder: '', language: '', draft: 'all', tag
 
 describe('buildPage', () => {
   it('fills every field', () => {
-    const row = { path: 'content/posts/note/a.zh.md', permalink: 'https://h.io/zh/a/', kind: 'page', section: 'posts' }
+    const row = { path: 'content/posts/note/a.zh.md', permalink: 'https://h.io/zh/a/', kind: 'page', section: 'posts', publishDate: '2025-01-02T00:00:00Z', expiryDate: '0001-01-01T00:00:00Z' }
     expect(buildPage(row.path, '---\ntitle: T\ndate: 2025-01-02\ndraft: true\ntags: [a, 2, null]\n---\n', site, row)).toEqual({
-      path: row.path, title: 'T', date: '2025-01-02', draft: true, tags: ['a', '2'], folder: 'posts/note', language: 'zh',
+      path: row.path, title: 'T', date: '2025-01-02', draft: true, publishAt: Date.UTC(2025, 0, 2), expireAt: null, tags: ['a', '2'], folder: 'posts/note', language: 'zh',
       kind: 'page', bundle: null, description: '', weight: 0,
       translationKey: 'posts/note/a', permalink: row.permalink,
     })
@@ -128,4 +128,32 @@ describe('main sections', () => {
 
 it('shows the filename when the title is not a single value', () => {
   expect(buildPage('content/a.md', '---\ntitle: [x, y]\nslug: {a: 1}\n---\n', site).title).toBe('a')
+})
+
+describe('pageState', () => {
+  const now = Date.UTC(2026, 0, 1)
+  const state = (inner: string, s = site) => pageState(page('content/a.md', inner), s, now)
+
+  it('follows the dates as Hugo does', () => {
+    expect(state('date: 2025-01-01')).toBe('live')
+    expect(state('')).toBe('live')
+    expect(state('date: 2027-01-01')).toBe('scheduled')
+    expect(state('date: 2025-01-01\npublishDate: 2027-01-01')).toBe('scheduled')
+    expect(state('date: 2027-01-01\npublishDate: 2025-01-01')).toBe('live')
+    expect(state('expiryDate: 2025-01-01')).toBe('expired')
+    expect(state('date: 2027-01-01\ndraft: true')).toBe('draft')
+    expect(state('date: 2027-01-01', { ...site, buildFuture: true })).toBe('live')
+    expect(state('expiryDate: 2025-01-01', { ...site, buildExpired: true })).toBe('live')
+  })
+
+  it('believes Hugo over the front matter', () => {
+    const row = { path: 'content/a.md', permalink: '', kind: 'page', section: '', publishDate: '2027-01-01T00:00:00-05:00', expiryDate: '0001-01-01T00:00:00Z' }
+    expect(pageState(buildPage(row.path, '---\ndate: 2025-01-01\n---\n', site, row), site, now)).toBe('scheduled')
+  })
+
+  it('filters by it', () => {
+    const all = [page('content/a.md', 'date: 2025-01-01'), page('content/b.md', 'date: 2027-01-01'), page('content/c.md', 'expiryDate: 2025-01-01'), page('content/d.md', 'draft: true')]
+    const by = (draft: PageFilter['draft']) => filterPages(all, { ...none, draft }, site, undefined, now).map((p) => p.path)
+    expect([by('published'), by('scheduled'), by('expired'), by('draft')]).toEqual([['content/a.md'], ['content/b.md'], ['content/c.md'], ['content/d.md']])
+  })
 })

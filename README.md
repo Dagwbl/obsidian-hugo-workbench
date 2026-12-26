@@ -45,12 +45,13 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 | **Home page** | Start from your drafts, recent posts and a year of activity. It can open by itself when Obsidian starts. |
 | **Post types** | Give your diary, notes or recipes their own button and command, with their own folder, filename and archetype. |
 | **Quick entries** | Add a timed line to today's diary without looking for the file. It is created if it does not exist. |
-| **Dashboard** | See every post in one list. Filter by text, draft status, tag, language, date or missing translation. |
+| **Dashboard** | See every post in one list. Filter by text, status (draft, scheduled, published, expired), tag, language, date or missing translation. |
 | **Collections** | Browse your folders by the titles and order in their `_index.md` files, and create the ones that are missing. |
 | **Move with redirects** | Move a post to another collection. Its translations and images go along, and the old address keeps working. |
 | **Folder for a post** | Turn a post into a folder that holds its images too. Its address stays the same. |
 | **Translations** | One button per language opens a translation, or creates it as a draft. |
 | **Post details** | Set draft and slug beside the note, see the live address, and check the title, description and required fields. |
+| **Obsidian syntax** | Find wikilinks, pasted images, comments and broken links that your site would show wrongly, and convert links and images in one step. |
 | **New post** | Pick a folder, language and title. Your Hugo archetypes apply. |
 | **Live preview** | See the page as your theme renders it, beside the editor. Build errors show up there too. |
 | **Publish** | Choose which changes go live. The site is test-built, committed and pushed; your host does the rest. |

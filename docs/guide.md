@@ -42,6 +42,28 @@ A warning sign marks a folder that Hugo gives no page, although its neighbours h
 
 **Moving a post** takes its translations and its files along. The old address is added to the post's `aliases`, which is how Hugo makes redirects. This uses the addresses Hugo reports before and after the move, so it works with any `permalinks` setting. If another page points to the old file with a `ref` shortcode and the site stops building, you are told at once. Moving a file in Obsidian's own file list does not add a redirect.
 
+## What looks different on your site
+
+Obsidian has syntax that Hugo does not know. Hugo builds such a post without an error, so the plugin looks for it. You see what it finds in the post details under **Different on your site**, and in the publish window. It warns, but never stops you.
+
+| Found | On your site | Converted for you |
+|---|---|---|
+| `[[note]]` | Plain text | Yes, to a Markdown link |
+| `![[image.png]]` | Plain text | Yes. The image is copied next to the post, unless it is in `static` |
+| `![[note]]` | Plain text | No |
+| `%% comment %%` | **Readers can see it** | No. Delete it or move it to another note |
+| `==highlight==` | Plain text, unless `markup.goldmark.extensions.extras.mark` is on | No |
+| `> [!note]` | A plain quote, unless your theme has a template for it | No |
+| `[text](note.md)`, `![](image.png)` | A broken link or image, if Hugo cannot find the file | Yes, if Obsidian can find it |
+
+**Convert links and images for Hugo** shows every change before it is made. It is a command, and a button in both places. A post without a folder of its own has to get one before images can go with it; the window offers that. Links stay normal Markdown links if your Hugo understands them. Otherwise they become `relref` shortcodes, which work on your site but cannot be clicked in Obsidian.
+
+Code, math and shortcodes are skipped. The plugin looks for templates in your site and in `themes`; if your theme comes from somewhere else, callouts and links to notes are assumed to work. Each check can be turned off in the settings.
+
+## Scheduled and expired posts
+
+A post with a `date` or `publishDate` in the future is **scheduled**, and one past its `expiryDate` is **expired**. Hugo leaves both out, unless your site sets `buildFuture` or `buildExpired`. A scheduled post goes online the first time your site is built after its date. If your host only builds when you publish, publish again then.
+
 ## Publishing
 
 ![The publish window, with changed pages, images and other files](images/publish.png)
@@ -55,7 +77,7 @@ If the remote changed the same lines as you, the merge is undone and your commit
 | Setting | Default | Notes |
 |---|---|---|
 | Site folder | Found automatically | The folder with your Hugo config file. |
-| Hugo path | Found automatically | Set it if Hugo is somewhere unusual. |
+| Hugo path | Found automatically | Set it if Hugo is somewhere unusual. With Obsidian 1.8.7 or later, each computer keeps its own, even if you sync your settings. |
 | Server arguments | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
 | Translated folders | Your `mainSections` | Where the dashboard points out missing translations. `*` means everywhere. |
 | Open home at startup | Off | Shows the home page when the vault opens. |
@@ -63,6 +85,7 @@ If the remote changed the same lines as you, the merge is undone and your commit
 | Required fields | `title, date` | A missing one is shown as a problem. |
 | Longest title | 60 | Chinese, Japanese and Korean characters count as two. |
 | Longest description | 160 | Counted the same way. |
+| Find … | On | One switch for each check [above](#what-looks-different-on-your-site). |
 
 ## Limits
 
@@ -70,6 +93,7 @@ If the remote changed the same lines as you, the merge is undone and your commit
 - Comments inside an `aliases` list are lost when a redirect is added to it.
 - A post is in one collection, the folder it is in. Hugo's `series` and other taxonomies are not shown.
 - Only `.md` files are listed.
+- Images that come with a theme are reported as missing. Links written as `[text][1]` or in HTML are not checked.
 - Translations are matched by filename (`post.fr.md`) or language folder. Hugo's `translationKey` field is not read.
 - Preview does not properly support sites with a separate domain for each language.
 - If Obsidian crashes or is force-quit during a preview, the Hugo server keeps running until you stop it.
