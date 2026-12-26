@@ -46,7 +46,7 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 | **Filters** | Narrow the list by text, status (draft, scheduled, published, expired), tags, day, language or missing translation. |
 | **Post types** | Give your diary, notes or recipes their own button and command, with their own folder, filename and archetype. |
 | **Quick entries** | Add a timed line to today's diary without looking for the file. It is created if it does not exist. |
-| **Collections** | Browse your folders by the titles and order in their `_index.md` files, and create the ones that are missing. |
+| **Collections** | Browse your folders by the titles and order in their `_index.md` files, and create the ones that are missing. Right-click one for more, or drag a post onto it to move it. |
 | **Folder notes** | Click a folder to open its note: `index.md` or `_index.md` in your site, or a name you choose. With templates and overviews. Off until you turn it on. |
 | **Hidden files** | Leave themes, layouts, config and other files you do not write in out of the file explorer. Off until you turn it on. |
 | **Phone and tablet** | Write posts and diary entries, browse your posts, and use folder notes, without Hugo or Git. |

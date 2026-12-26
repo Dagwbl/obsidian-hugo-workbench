@@ -122,6 +122,7 @@ export class HomeView extends ItemView {
     this.observer?.disconnect()
     this.resizes?.disconnect()
     this.refresh.cancel()
+    this.collectionList.close()
     this.saveFilter.run()
   }
 
@@ -400,14 +401,10 @@ export class HomeView extends ItemView {
     link.addEventListener('click', open)
     link.addEventListener('auxclick', (evt) => { if (evt.button === 1) open(evt) })
     // Moving needs Hugo, to keep the old address working.
-    if (ON_COMPUTER) row.addEventListener('contextmenu', (evt) => {
-      evt.preventDefault()
-      new Menu()
-        .addItem((item) => item.setTitle('Open').setIcon('file').onClick((e) => void openPage(this.app, page.path, e)))
-        .addItem((item) => item.setTitle('Move to another collection…').setIcon('folder-input').onClick(() => new MovePostModal(this.plugin, page).open()))
-        .addItem((item) => item.setTitle('Give it a folder for its files').setIcon('folder-archive').setDisabled(page.bundle !== null).onClick(() => void giveFolder(this.plugin, page)))
-        .showAtMouseEvent(evt)
-    })
+    if (ON_COMPUTER) {
+      this.collectionList.makeDraggable(row, page)
+      row.addEventListener('contextmenu', (evt) => this.showRowMenu(evt, page))
+    }
     if (page.bundle) this.renderFiles(title, page.bundle)
     if (page.error) {
       const label = `Front matter cannot be read: ${page.error}`
@@ -418,6 +415,15 @@ export class HomeView extends ItemView {
     const status = row.createEl('td', { cls: 'hwb-status' })
     renderState(status, page, this.plugin.store.site)
     renderLanguageChips(row.createEl('td', { cls: 'hwb-languages' }), this.plugin, page, this.wantsTranslation(page))
+  }
+
+  private showRowMenu(evt: MouseEvent, page: PageEntry) {
+    evt.preventDefault()
+    new Menu()
+      .addItem((item) => item.setTitle('Open').setIcon('file').onClick((e) => void openPage(this.app, page.path, e)))
+      .addItem((item) => item.setTitle('Move to another collection…').setIcon('folder-input').onClick(() => new MovePostModal(this.plugin, page).open()))
+      .addItem((item) => item.setTitle('Give it a folder for its files').setIcon('folder-archive').setDisabled(page.bundle !== null).onClick(() => void giveFolder(this.plugin, page)))
+      .showAtMouseEvent(evt)
   }
 
   /** The images and other files that belong to a post with its own folder. */

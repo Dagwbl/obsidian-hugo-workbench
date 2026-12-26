@@ -68,15 +68,18 @@ button.hwb-chip.is-conflict { border-color: var(--text-warning); background: tra
 .hwb-list-bar { position: sticky; z-index: 2; top: 0; display: flex; flex-direction: column; gap: var(--size-4-2); padding-block: var(--size-4-2); background: var(--background-primary); }
 .hwb-filters .hwb-folder-select { display: none; }
 
-.hwb-collections { display: flex; flex: 0 0 230px; flex-direction: column; min-height: 0; border-inline-end: var(--border-width) solid var(--background-modifier-border); font-size: var(--font-ui-small); }
+.hwb-collections { display: flex; flex: 0 0 230px; flex-direction: column; min-width: 0; min-height: 0; border-inline-end: var(--border-width) solid var(--background-modifier-border); font-size: var(--font-ui-small); }
 .hwb-collections-head { display: flex; align-items: center; justify-content: space-between; padding: var(--size-4-3) var(--size-4-2) var(--size-4-1) var(--size-4-4); color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-medium); }
 .hwb-collections-list { flex: 1; min-height: 0; padding: 0 var(--size-4-2) var(--size-4-4); overflow-y: auto; }
+.hwb-collections > input.hwb-collection-search { flex: none; width: auto; min-width: 0; margin: 0 var(--size-4-2) var(--size-4-2) var(--size-4-4); }
+.hwb-collections-none { padding-inline-start: var(--size-4-2); }
 .hwb-collections-list ul { margin: 0; padding: 0; list-style: none; }
 .hwb-collections-list li { margin: 0; }
 .hwb-collections-list ul ul { padding-inline-start: var(--size-4-3); }
 .hwb-collection-row { display: flex; align-items: center; border-radius: var(--radius-s); }
 .hwb-collection-row:hover { background: var(--background-modifier-hover); }
 .hwb-collection-row.is-current { background: var(--background-modifier-active-hover); }
+.hwb-collection-row.is-drop { background: var(--background-modifier-hover); box-shadow: inset 0 0 0 2px var(--interactive-accent); }
 .hwb-collection-row .hwb-collection-toggle { flex: 0 0 20px; justify-content: center; height: 24px; padding: 0; background: transparent; box-shadow: none; --icon-size: var(--icon-xs); }
 button.hwb-collection-name { display: flex; flex: 1; gap: var(--size-4-1); align-items: center; justify-content: flex-start; min-width: 0; height: auto; min-height: 26px; padding: var(--size-2-1) var(--size-4-2) var(--size-2-1) var(--size-2-1); background: transparent; box-shadow: none; color: var(--text-normal); font-size: inherit; }
 .hwb-collection-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -43,6 +43,13 @@ Hugo gives two filenames a special meaning, and so does the plugin:
 
 A warning sign marks a folder that Hugo gives no page, although its neighbours have one. The order is by `weight`, then by title; your theme may sort differently.
 
+In the list of collections on the home page:
+
+- **Right-click a collection** to start a post or a collection in it, to edit or create its page, to show it in the file explorer, or to open and close everything in it. Right-click **All pages** to open or close the whole list.
+- **Drag a post** from the list onto a collection to move it there. You see the new address and confirm before anything moves. Wait over a closed collection to open it. This needs a computer, as moving does.
+- **The arrow keys** go up and down, open and close, as in the file explorer.
+- With 25 collections or more, a field to find one by its title or folder name appears.
+
 ![Moving a post: old and new addresses, and the redirect](images/move.png)
 
 **Moving a post** takes its translations and its files along. The old address is added to the post's `aliases`, which is how Hugo makes redirects. This uses the addresses Hugo reports before and after the move, so it works with any `permalinks` setting. If another page points to the old file with a `ref` shortcode and the site stops building, you are told at once. Moving a file in Obsidian's own file list does not add a redirect.
