@@ -147,7 +147,11 @@ button.hwb-text-button:hover { color: var(--text-accent-hover); text-decoration:
 .hwb-badge.is-scheduled { background: color-mix(in srgb, var(--interactive-accent) 16%, transparent); color: var(--text-normal); }
 button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 
+/* The list stays with both of Obsidian's sidebars open on a laptop. */
 @container (max-width: 860px) {
+  .hwb-collections { flex-basis: 180px; }
+}
+@container (max-width: 680px) {
   .hwb-collections { display: none; }
   .hwb-filters .hwb-folder-select { display: block; }
 }

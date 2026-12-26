@@ -47,6 +47,8 @@ export interface WorkbenchSettings {
   excludedFolders: string[]
   /** Folders shown open in the collection list. Null until one is opened or closed: the main sections. */
   openCollections: string[] | null
+  /** Only used by old versions of Obsidian: whether the post details were put in the sidebar. */
+  panelAdded: boolean
   /** Last settings read from Hugo, so languages are still known when Hugo is not available. */
   lastSite: HugoSite | null
 }
@@ -82,6 +84,7 @@ const DEFAULTS: WorkbenchSettings = {
   autoFolderNotes: false,
   excludedFolders: [],
   openCollections: null,
+  panelAdded: false,
   lastSite: null,
 }
 
