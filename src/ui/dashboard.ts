@@ -2,25 +2,29 @@ import { debounce, ItemView, Menu, setIcon, TFile, TFolder, Vault } from 'obsidi
 import type { WorkspaceLeaf } from 'obsidian'
 import { buildCollections, flatten } from '../core/collections'
 import type { Collection } from '../core/collections'
-import { expectsTranslation, filterPages, MAIN_SECTIONS } from '../core/pages'
+import { expectsTranslation, filterPages, MAIN_SECTIONS, pageState } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
 import type { PageEntry, PageFilter } from '../types'
 import { openPage } from './actions'
-import { renderLanguageChips, renderState } from './chips'
+import { renderLanguageChips, renderProblem, renderState } from './chips'
 import { CollectionList } from './collections'
 import { giveFolder, MovePostModal } from './move'
 import { NewCollectionModal } from './new-collection'
 import { NewPostModal } from './new-post'
 import { PublishModal } from './publish'
 import { EMPTY_FILTER } from './settings'
-import { iconButton, keepFocus, showMenu } from './util'
+import { iconButton, keepFocus, labelButton, showMenu } from './util'
 
 export const DASHBOARD_VIEW = 'hugo-workbench-dashboard'
 const BATCH = 100
 const COLLATOR = new Intl.Collator(undefined, { numeric: true })
 
 const COLUMNS = [['Title', 'hwb-title'], ['Folder', 'hwb-folder'], ['Date', 'hwb-date'], ['Status', 'hwb-status'], ['Languages', 'hwb-languages']] as const
+
+const STATUSES: [value: PageFilter['draft'], label: string][] = [['all', 'All'], ['draft', 'Drafts'], ['scheduled', 'Scheduled'], ['published', 'Published'], ['expired', 'Expired']]
+/** Behind the Filters button. */
+const MORE_FILTERS = ['tag', 'language', 'missingLanguage', 'from', 'to'] as const
 
 type Option = [value: string, label: string]
 interface SelectField { key: keyof PageFilter; el: HTMLSelectElement; options: () => Option[]; multilingual: boolean; signature: string }
@@ -32,8 +36,12 @@ export class DashboardView extends ItemView {
   private tree: Collection[] = []
   private collectionList!: CollectionList
   private headerEl!: HTMLElement
-  private noticeEl!: HTMLElement
-  private noticeText!: HTMLElement
+  private updateProblem!: () => void
+  private readonly tabs = new Map<PageFilter['draft'], { el: HTMLElement; count: HTMLElement }>()
+  private filterButton!: HTMLButtonElement
+  private filterCount!: HTMLElement
+  private filterPanel!: HTMLElement
+  private filtersOpen = false
   private countEl!: HTMLElement
   private clearButton!: HTMLButtonElement
   private scroller!: HTMLElement
@@ -60,11 +68,7 @@ export class DashboardView extends ItemView {
     this.mainEl = this.contentEl.createDiv({ cls: 'hwb-main' })
     this.buildFilters()
 
-    this.noticeEl = this.mainEl.createDiv({ cls: 'hwb-notice', attr: { role: 'status' } })
-    setIcon(this.noticeEl.createSpan({ cls: 'hwb-notice-icon' }), 'alert-triangle')
-    this.noticeText = this.noticeEl.createSpan({ cls: 'hwb-notice-text' })
-    this.noticeEl.createEl('button', { text: 'Try again', attr: { type: 'button' } })
-      .addEventListener('click', () => void this.plugin.store.reload())
+    this.updateProblem = renderProblem(this.mainEl, this.plugin)
 
     this.headerEl = this.mainEl.createDiv({ cls: 'hwb-collection' })
     this.scroller = this.mainEl.createDiv({ cls: 'hwb-scroller' })
@@ -97,31 +101,51 @@ export class DashboardView extends ItemView {
     const bar = this.mainEl.createDiv({ cls: 'hwb-filters', attr: { role: 'search' } })
     const languages = () => store.site.languages.map((l): Option => [l.key, l.label || l.key])
 
-    this.addInput(bar, 'text', 'search', 'Title or path').addClass('hwb-search')
+    this.addInput(bar, 'text', 'search', 'Search title or path').addClass('hwb-search')
     // Stands in for the list on the left where there is no room for it.
     this.addSelect(bar, 'folder', 'Collection', () => this.folderOptions()).addClass('hwb-folder-select')
-    this.addSelect(bar, 'draft', 'Status', () => [['all', 'Any status'], ['draft', 'Drafts'], ['published', 'Published'], ['scheduled', 'Scheduled'], ['expired', 'Expired']])
-    this.addSelect(bar, 'tag', 'Tag', () => [['', 'All tags'], ...unique(store.content.pages.flatMap((p) => p.tags))])
-    this.addSelect(bar, 'language', 'Language', () => [['', 'All languages'], ...languages()], true)
-    this.addSelect(bar, 'missingLanguage', 'Missing translation', () => [['', 'Any translations'], ...languages().map(([key, name]): Option => [key, `Missing ${name}`])], true)
-    const dates = bar.createDiv({ cls: 'hwb-dates' })
+    this.filterButton = labelButton(bar, 'sliders-horizontal', 'Filters', () => this.showFilters(!this.filtersOpen))
+    this.filterCount = this.filterButton.createSpan({ cls: 'hwb-filter-count' })
+    const actions = bar.createDiv({ cls: 'hwb-actions' })
+    iconButton(actions, 'house', 'Open home', () => void this.plugin.openHome())
+    iconButton(actions, 'refresh-cw', 'Refresh pages', () => void store.reload())
+    if (ON_COMPUTER) labelButton(actions, 'upload', 'Publish…', () => new PublishModal(this.plugin).open())
+    labelButton(actions, 'plus', 'New post', () => new NewPostModal(this.plugin, { folder: this.filter.folder === MAIN_SECTIONS ? '' : this.filter.folder, language: this.filter.language }).open(), 'mod-cta')
+
+    this.filterPanel = this.mainEl.createDiv({ cls: 'hwb-filter-panel', attr: { role: 'group', 'aria-label': 'Filters' } })
+    const field = (label: string) => {
+      const el = this.filterPanel.createDiv({ cls: 'hwb-filter-field' })
+      el.createDiv({ cls: 'hwb-filter-label', text: label, attr: { 'aria-hidden': 'true' } })
+      return el
+    }
+    this.addSelect(field('Tag'), 'tag', 'Tag', () => [['', 'All tags'], ...unique(store.content.pages.flatMap((p) => p.tags))])
+    this.addSelect(field('Language'), 'language', 'Language', () => [['', 'All languages'], ...languages()], true)
+    this.addSelect(field('Translations'), 'missingLanguage', 'Missing translation', () => [['', 'Any'], ...languages().map(([key, name]): Option => [key, `Missing ${name}`])], true)
+    const dates = field('Date').createDiv({ cls: 'hwb-dates' })
     this.addInput(dates, 'from', 'date', 'From date')
     dates.createSpan({ text: 'to', attr: { 'aria-hidden': 'true' } })
     this.addInput(dates, 'to', 'date', 'To date')
 
     const summary = this.mainEl.createDiv({ cls: 'hwb-summary' })
+    const tabs = summary.createDiv({ cls: 'hwb-tabs', attr: { role: 'group', 'aria-label': 'Status' } })
+    for (const [status, label] of STATUSES) {
+      const el = tabs.createEl('button', { cls: 'hwb-tab', attr: { type: 'button' } })
+      el.createSpan({ text: label })
+      const count = el.createSpan({ cls: 'hwb-tab-count' })
+      el.addEventListener('click', () => this.setFilter({ draft: status }))
+      this.tabs.set(status, { el, count })
+    }
     this.countEl = summary.createSpan({ cls: 'hwb-count', attr: { 'aria-live': 'polite' } })
     this.clearButton = summary.createEl('button', { text: 'Clear filters', cls: 'hwb-text-button', attr: { type: 'button' } })
     this.clearButton.addEventListener('click', () => this.clearFilters())
-    const actions = summary.createDiv({ cls: 'hwb-actions' })
-    iconButton(actions, 'house', 'Open home', () => void this.plugin.openHome())
-    iconButton(actions, 'refresh-cw', 'Refresh pages', () => void store.reload())
-    if (ON_COMPUTER) {
-      actions.createEl('button', { text: 'Publish…', attr: { type: 'button' } })
-        .addEventListener('click', () => new PublishModal(this.plugin).open())
-    }
-    actions.createEl('button', { text: 'New post', cls: 'mod-cta', attr: { type: 'button' } })
-      .addEventListener('click', () => new NewPostModal(this.plugin, { folder: this.filter.folder === MAIN_SECTIONS ? '' : this.filter.folder, language: this.filter.language }).open())
+    this.showFilters(MORE_FILTERS.some((key) => this.filter[key] !== EMPTY_FILTER[key]))
+  }
+
+  private showFilters(open: boolean) {
+    this.filtersOpen = open
+    this.filterPanel.toggle(open)
+    this.filterButton.toggleClass('is-open', open)
+    this.filterButton.setAttribute('aria-expanded', String(open))
   }
 
   private folderOptions(): Option[] {
@@ -165,6 +189,8 @@ export class DashboardView extends ItemView {
   show(filter: Partial<PageFilter>) {
     Object.assign(this.filter, EMPTY_FILTER, filter)
     for (const { key, el } of this.inputs) el.value = this.filter[key]
+    // Never filter by something that is out of sight.
+    if (MORE_FILTERS.some((key) => this.filter[key] !== EMPTY_FILTER[key])) this.showFilters(true)
     this.setFilter({})
   }
 
@@ -172,7 +198,7 @@ export class DashboardView extends ItemView {
     for (const field of this.selects) {
       const value = this.filter[field.key]
       const options = field.options()
-      field.el.toggle(!field.multilingual || this.plugin.store.site.languages.length > 1 || value !== '')
+      ;(field.el.closest<HTMLElement>('.hwb-filter-field') ?? field.el).toggle(!field.multilingual || this.plugin.store.site.languages.length > 1 || value !== '')
       // A saved filter may name something that is gone. Keep it visible, or the empty result makes no sense.
       if (!options.some(([v]) => v === value)) options.push([value, value])
       const signature = JSON.stringify(options)
@@ -186,9 +212,7 @@ export class DashboardView extends ItemView {
   }
 
   private update() {
-    const { problem } = this.plugin.store
-    this.noticeEl.toggle(!!problem)
-    this.noticeText.setText(problem ?? '')
+    this.updateProblem()
     this.applyFilter(false)
     this.updateSelects()
   }
@@ -200,7 +224,24 @@ export class DashboardView extends ItemView {
     this.tree = buildCollections(language ? all.filter((p) => p.language === language) : all, collections, language, store.site)
     this.collectionList.render(this.tree, folder)
     this.renderHeader(flatten(this.tree).find(({ collection }) => collection.folder === folder)?.collection)
-    this.results = filterPages(all, this.filter, store.site, this.wantsTranslation)
+    // Every tab counts what it would show with the other filters as they are.
+    const now = Date.now()
+    const anyStatus = filterPages(all, { ...this.filter, draft: 'all' }, store.site, this.wantsTranslation, now)
+    const byStatus = (status: PageFilter['draft']) => (status === 'all' ? anyStatus
+      : anyStatus.filter((p) => pageState(p, store.site, now) === (status === 'published' ? 'live' : status)))
+    this.results = byStatus(this.filter.draft)
+    for (const [status, { el, count }] of this.tabs) {
+      const current = status === this.filter.draft
+      const pages = byStatus(status).length
+      count.setText(store.ready ? pages.toLocaleString() : '')
+      el.setAttribute('aria-pressed', String(current))
+      el.toggleClass('is-current', current)
+      // Few sites have these.
+      el.toggle(current || pages > 0 || (status !== 'scheduled' && status !== 'expired'))
+    }
+    const more = MORE_FILTERS.filter((key) => this.filter[key] !== EMPTY_FILTER[key]).length
+    this.filterCount.setText(String(more))
+    this.filterCount.toggle(more > 0)
     const filtered = (Object.keys(EMPTY_FILTER) as (keyof PageFilter)[]).some((key) => this.filter[key] !== EMPTY_FILTER[key])
     const total = `${all.length.toLocaleString()} ${all.length === 1 ? 'page' : 'pages'}`
     this.countEl.setText(!store.ready ? 'Reading pages…' : this.results.length !== all.length ? `${this.results.length.toLocaleString()} of ${total}` : total)

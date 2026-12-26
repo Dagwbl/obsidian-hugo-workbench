@@ -43,5 +43,9 @@ Desktop only. TypeScript, Obsidian DOM API, no UI framework. MIT with Front Matt
 - **Scheduled and expired.** Taken from `hugo list all`, which knows the site's timezone and date settings; the front matter fills in until it answers.
 - **Hugo path.** Stored per computer. The old shared value is taken over only where it works, and stays in the file for other computers.
 
+- **Settings.** The first page answers "does it work?" and holds what people come back for. The rest is one level down, with its value shown on the way in. What depends on a switch is hidden while it is off. A value that cannot be used is never saved, and the field says why. Obsidian 1.13 and later draw the pages; older versions get the same ones from us.
+- **Dashboard filters.** Status is always in view, with counts, because it is the question asked most. The others are behind one button that shows how many are on, and open by themselves when one is.
+- **Post details.** What needs a look comes first; checks that passed take one line.
+
 ## Not yet
 Media library, tag cleanup, shortcode inserter. **Never:** AI features, other site generators.

@@ -9,11 +9,11 @@ import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
 import type { CheckResult, PageEntry, ParsedFrontMatter } from '../types'
 import { editValue } from './actions'
-import { renderLanguageChips, stateNote } from './chips'
+import { renderLanguageChips, renderState, stateNote } from './chips'
 import { FixContentModal, openAtLine, pageProblems, renderProblems } from './content'
 import { MovePostModal } from './move'
 import { PublishModal } from './publish'
-import { iconButton, isWebUrl, keepFocus, messageOf, readableUrl } from './util'
+import { iconButton, isWebUrl, keepFocus, labelButton, messageOf, readableUrl } from './util'
 
 export const SIDEBAR_VIEW = 'hugo-workbench-post'
 
@@ -101,7 +101,8 @@ export class SidebarView extends ItemView {
     this.shownPath = page.path
 
     const header = this.contentEl.createDiv({ cls: 'hwb-post-header' })
-    header.createDiv({ cls: 'hwb-post-title', text: page.title })
+    const title = header.createDiv({ cls: 'hwb-post-title', text: page.title })
+    renderState(title, page, this.plugin.store.site)
     header.createDiv({ cls: 'hwb-post-path', text: page.path })
 
     const locked = fm.error ? 'The front matter has a mistake, so it can only be edited in the note. See the checks below.'
@@ -113,6 +114,14 @@ export class SidebarView extends ItemView {
       notice.createSpan({ cls: 'hwb-notice-text', text: locked })
     }
 
+    if (ON_COMPUTER) {
+      const buttons = this.contentEl.createDiv({ cls: 'hwb-buttons' })
+      labelButton(buttons, 'monitor-play', 'Preview', () => void this.plugin.openPreview(page.path)).dataset.focusKey = 'preview'
+      labelButton(buttons, 'upload', 'Publish…', () => new PublishModal(this.plugin, page.path).open()).dataset.focusKey = 'publish'
+    }
+
+    this.renderChecks(fm, problems.length)
+    if (problems.length) this.renderContent(page, problems)
     this.renderDraft(page, !!locked)
     this.renderSlug(page, fm, !!locked)
     if (ON_COMPUTER) this.renderUrl(page)
@@ -121,9 +130,6 @@ export class SidebarView extends ItemView {
     if (this.plugin.store.content.pages.some((p) => p.path === page.path)) this.renderCollection(page)
 
     if (this.plugin.store.site.languages.length > 1) renderLanguageChips(this.section('Translations'), this.plugin, page)
-
-    this.renderChecks(fm)
-    if (problems.length) this.renderContent(page, problems)
   }
 
   private renderContent(page: PageEntry, problems: ContentProblem[]) {
@@ -236,18 +242,33 @@ export class SidebarView extends ItemView {
     }
     const note = stateNote(page, store.site)
     if (note) section.createDiv({ cls: 'hwb-hint', text: note })
-    const buttons = section.createDiv({ cls: 'hwb-buttons' })
-    buttons.createEl('button', { text: 'Publish…', attr: { type: 'button', 'data-focus-key': 'publish' } })
-      .addEventListener('click', () => new PublishModal(this.plugin, page.path).open())
-    buttons.createEl('button', { text: 'Preview', attr: { type: 'button', 'data-focus-key': 'preview' } })
-      .addEventListener('click', () => void this.plugin.openPreview(page.path))
   }
 
-  private renderChecks(fm: ParsedFrontMatter) {
+  /** Whether the checks that passed are unfolded. */
+  private showPassed = false
+
+  /** What needs a look comes first. What is fine takes one line. */
+  private renderChecks(fm: ParsedFrontMatter, elsewhere: number) {
     const { requiredFields, titleMax, descriptionMax } = this.plugin.settings
-    const list = this.section('Checks').createEl('ul', { cls: 'hwb-checks' })
     const results = checkPage(fm, { requiredFields, titleMax, descriptionMax })
       .sort((a, b) => CHECK_ORDER.indexOf(a.level) - CHECK_ORDER.indexOf(b.level))
+    const passed = results.filter((r) => r.level === 'ok')
+    const failed = results.filter((r) => r.level !== 'ok')
+    if (!results.length) return
+    const section = this.section('Checks')
+    if (failed.length) this.renderResults(section, failed)
+    if (!passed.length) return
+    const details = section.createEl('details', { cls: 'hwb-passed' })
+    details.open = this.showPassed
+    details.addEventListener('toggle', () => { this.showPassed = details.open })
+    const summary = details.createEl('summary', { attr: { 'data-focus-key': 'passed' } })
+    setIcon(summary.createSpan({ cls: 'hwb-check-icon', attr: { 'aria-hidden': 'true' } }), 'check')
+    summary.createSpan({ text: failed.length || elsewhere ? `${passed.length} passed` : 'Everything looks good' })
+    this.renderResults(details, passed)
+  }
+
+  private renderResults(parent: HTMLElement, results: CheckResult[]) {
+    const list = parent.createEl('ul', { cls: 'hwb-checks' })
     for (const { level, message } of results) {
       const item = list.createEl('li', { cls: `hwb-check is-${level}` })
       const [icon, label] = CHECK_ICONS[level]

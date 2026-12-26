@@ -10,7 +10,7 @@ The plugin finds your site when the vault is:
 - a folder inside the site, such as `content`, or
 - a larger vault with the site up to two folders deep.
 
-If there are several sites, or yours is somewhere else, set **Site folder** in the settings. The content folder must be inside the vault.
+If there are several sites, or yours is somewhere else, set **Site folder** in the settings, under **Site and Hugo**. The content folder must be inside the vault.
 
 ## Home page and post types
 
@@ -48,7 +48,7 @@ Turn on **Open folder notes** in the settings, and a click on a folder in Obsidi
 
 In your content folder, a folder's note is its `index.md` or `_index.md`, in the default language if there is one. Everywhere else, and in content folders without an index file, it is the note with the name you set, such as `Ideas/Ideas.md`.
 
-- Folders with a note are underlined. The note itself is left out of the list, unless you turn off **Hide folder notes**. Other languages stay listed.
+- Folders with a note are underlined. **Folders with a note** in the settings makes them bold, italic or bold italic instead, or leaves them as they are. The note itself is left out of the list, unless you turn off **Hide folder notes**. Other languages stay listed.
 - A click also unfolds a closed folder. To fold it, click the arrow.
 - Ctrl-click (Cmd on a Mac) or middle-click opens the note in a new tab.
 - A folder in the path above a note opens its note too.
@@ -59,6 +59,8 @@ In your content folder, a folder's note is its `index.md` or `_index.md`, in the
 
 | Setting | Default | Notes |
 |---|---|---|
+| Hide folder notes | On | Leaves the note out of the file explorer. |
+| Folders with a note | Underline | How their names look in the file explorer. |
 | Note name | `{{folder_name}}` | Can have text around it, or be one name for all folders, such as `README`. |
 | Note location | In the folder | Or beside it, as in `Ideas.md` next to `Ideas`. |
 | New note type | Markdown | Or a canvas or base. All three open from their folder. |
@@ -121,20 +123,34 @@ If the remote changed the same lines as you, the merge is undone and your commit
 
 ## Settings
 
+![The settings page: the state of your site, pages for folder notes, checks and Hugo, and your post types](images/settings.png)
+
+The top of the page shows whether your site and Hugo were found, and what to do if they were not. Most sites need no other setting.
+
+| Setting | Default | Notes |
+|---|---|---|
+| Open home at startup | Off | Shows the home page when the vault opens. |
+| Post types | None | See [above](#home-page-and-post-types). Drag them into the order you want. |
+
+**Folder notes**: see [above](#folder-notes). The other settings show up once you turn on **Open folder notes**.
+
+**Checks**
+
+| Setting | Default | Notes |
+|---|---|---|
+| Obsidian comments, wikilinks and so on | On | One switch for each check [above](#what-looks-different-on-your-site). |
+| Required fields | `title, date` | A missing one is shown as a problem. |
+| Longest title | 60 | Chinese, Japanese and Korean characters count as two. |
+| Longest description | 160 | Counted the same way. |
+| Translated folders | Your `mainSections` | Where the dashboard points out missing translations. `*` means everywhere. Only shown if your site has several languages. |
+
+**Site and Hugo**, on a computer
+
 | Setting | Default | Notes |
 |---|---|---|
 | Site folder | Found automatically | The folder with your Hugo config file. |
 | Hugo path | Found automatically | Set it if Hugo is somewhere unusual. With Obsidian 1.8.7 or later, each computer keeps its own, even if you sync your settings. |
 | Server arguments | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
-| Translated folders | Your `mainSections` | Where the dashboard points out missing translations. `*` means everywhere. |
-| Open home at startup | Off | Shows the home page when the vault opens. |
-| Open folder notes | Off | See [above](#folder-notes). |
-| Hide folder notes | On | Only when folder notes are on. The other folder note settings are [above](#folder-notes) too. |
-| Post types | None | See [above](#home-page-and-post-types). |
-| Required fields | `title, date` | A missing one is shown as a problem. |
-| Longest title | 60 | Chinese, Japanese and Korean characters count as two. |
-| Longest description | 160 | Counted the same way. |
-| Find … | On | One switch for each check [above](#what-looks-different-on-your-site). |
 
 ## Limits
 

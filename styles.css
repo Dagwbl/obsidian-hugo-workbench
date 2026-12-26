@@ -10,6 +10,7 @@
   font-size: var(--font-ui-small);
 }
 .hwb-notice-icon { display: flex; flex: none; color: var(--text-warning); }
+.hwb-notice-buttons { display: flex; flex: none; flex-wrap: wrap; gap: var(--size-4-2); }
 .hwb-notice-text { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 
 .hwb-empty {
@@ -20,12 +21,16 @@
 }
 .hwb-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
 
+.hwb-label-button { display: inline-flex; align-items: center; gap: var(--size-4-2); --icon-size: var(--icon-s); }
+.hwb-button-icon { display: flex; }
+button.hwb-label-button:not(.mod-cta) .hwb-button-icon { color: var(--text-muted); }
+
 .hwb-icon-button { flex: none; }
 .hwb-icon-button:disabled { opacity: 0.4; pointer-events: none; }
 
 .hwb-dashboard :is(button, a, input, select):focus-visible,
 .hwb-home :is(button, a):focus-visible,
-.hwb-sidebar :is(button, a, input):focus-visible,
+.hwb-sidebar :is(button, a, input, summary):focus-visible,
 .hwb-preview :is(button, pre):focus-visible {
   outline: 2px solid var(--background-modifier-border-focus);
   outline-offset: 1px;
@@ -44,8 +49,9 @@ button.hwb-chip {
   line-height: var(--line-height-tight);
 }
 button.hwb-chip:hover { background: var(--background-modifier-active-hover); }
-button.hwb-chip.is-current { border-color: var(--interactive-accent); font-weight: var(--font-semibold); }
-button.hwb-chip.is-missing { border: var(--border-width) dashed var(--background-modifier-border-hover); background: transparent; color: var(--text-muted); }
+button.hwb-chip:not(.is-current) { color: var(--text-muted); }
+button.hwb-chip.is-current { font-weight: var(--font-semibold); }
+button.hwb-chip.is-missing { border: var(--border-width) dashed var(--background-modifier-border); background: transparent; color: var(--text-muted); }
 button.hwb-chip.is-missing:hover { border-color: var(--interactive-accent); color: var(--text-normal); }
 button.hwb-chip.is-conflict { border-color: var(--text-warning); background: transparent; color: var(--text-warning); }
 
@@ -80,10 +86,21 @@ button.hwb-collection-name { display: flex; flex: 1; gap: var(--size-4-1); align
 .hwb-collection-description { color: var(--text-muted); overflow-wrap: anywhere; }
 button.hwb-files { margin-inline-start: var(--size-4-2); font-size: var(--font-ui-smaller); }
 .hwb-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-2); }
-.hwb-filters .hwb-search { flex: 1 1 200px; min-width: 0; }
+.hwb-filters .hwb-search { flex: 1 1 160px; min-width: 0; max-width: 420px; }
+button.hwb-label-button.is-open { background: var(--background-modifier-active-hover); }
+.hwb-filter-count { min-width: 1.6em; padding: 0 var(--size-2-2); border-radius: var(--radius-s); background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-smaller); text-align: center; }
+.hwb-filter-panel { display: flex; flex-wrap: wrap; gap: var(--size-4-3) var(--size-4-4); padding: var(--size-4-3); border-radius: var(--radius-m); background: var(--background-secondary); }
+.hwb-filter-label { margin-bottom: var(--size-4-1); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.hwb-tabs { display: flex; min-width: 0; gap: var(--size-2-1); overflow-x: auto; }
+button.hwb-tab { flex: none; gap: var(--size-4-1); height: auto; padding: var(--size-4-1) var(--size-4-2); background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); }
+button.hwb-tab:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+button.hwb-tab.is-current { background: var(--background-modifier-active-hover); color: var(--text-normal); font-weight: var(--font-medium); }
+.hwb-tab-count { color: var(--text-muted); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
 .hwb-filters .dropdown { max-width: 200px; }
+.hwb-filter-panel .dropdown { max-width: 100%; }
 .hwb-dates { display: flex; align-items: center; gap: var(--size-4-1); color: var(--text-muted); font-size: var(--font-ui-small); }
 .hwb-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-2); font-size: var(--font-ui-small); }
+.hwb-summary .hwb-count { margin-inline-start: auto; }
 .hwb-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 button.hwb-text-button { height: auto; padding: var(--size-2-1) var(--size-4-1); background: transparent; box-shadow: none; color: var(--text-accent); }
 button.hwb-text-button:hover { color: var(--text-accent-hover); text-decoration: underline; }
@@ -121,9 +138,13 @@ button.hwb-text-button:hover { color: var(--text-accent-hover); text-decoration:
   padding: var(--size-2-1) var(--size-4-2);
   border-radius: var(--radius-s);
   background: var(--background-modifier-border);
-  color: var(--text-normal);
+  color: var(--text-muted);
   font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+  white-space: nowrap;
 }
+.hwb-badge.is-draft { background: color-mix(in srgb, var(--text-warning) 14%, transparent); color: var(--text-normal); }
+.hwb-badge.is-scheduled { background: color-mix(in srgb, var(--interactive-accent) 16%, transparent); color: var(--text-normal); }
 button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 
 @container (max-width: 860px) {
@@ -146,6 +167,7 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 .hwb-post-path { color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
 .hwb-sidebar .hwb-notice { margin-top: var(--size-4-3); }
 .hwb-section { display: flex; flex-direction: column; align-items: flex-start; gap: var(--size-4-1); padding: var(--size-4-3) 0; border-bottom: var(--border-width) solid var(--background-modifier-border); }
+.hwb-sidebar > .hwb-buttons { margin-top: var(--size-4-3); padding-bottom: var(--size-4-3); border-bottom: var(--border-width) solid var(--background-modifier-border); }
 .hwb-section:last-child { border-bottom: none; }
 .hwb-section h6 { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-medium); }
 .hwb-section.hwb-draft { flex-direction: row; align-items: center; justify-content: space-between; }
@@ -154,6 +176,13 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 .hwb-url { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; }
 .hwb-checks { width: 100%; margin: 0; padding: 0; list-style: none; }
 .hwb-check { display: flex; align-items: flex-start; gap: var(--size-4-2); padding: var(--size-2-1) 0; overflow-wrap: anywhere; }
+.hwb-post-title .hwb-badge { margin-inline-start: var(--size-4-2); vertical-align: middle; }
+.hwb-passed summary { display: flex; align-items: center; gap: var(--size-4-2); padding: var(--size-2-1) 0; color: var(--text-muted); cursor: pointer; }
+.hwb-passed summary::-webkit-details-marker { display: none; }
+.hwb-passed summary::after { content: ''; width: 6px; height: 6px; border: solid currentcolor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.hwb-passed[open] summary::after { transform: rotate(45deg); }
+.hwb-passed summary:hover { color: var(--text-normal); }
+.hwb-passed summary .hwb-check-icon { color: var(--text-success); }
 .hwb-check-icon { display: flex; flex: none; --icon-size: var(--icon-s); }
 .hwb-check.is-error .hwb-check-icon { color: var(--text-error); }
 .hwb-check.is-warn .hwb-check-icon { color: var(--text-warning); }
@@ -202,6 +231,13 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 .hwb-home > * { max-width: 920px; margin-inline: auto; }
 .hwb-home-bar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--size-4-3); }
 .hwb-home-new { display: flex; flex: 1 1 320px; flex-wrap: wrap; gap: var(--size-4-2); }
+.hwb-home-bar .hwb-actions { flex-wrap: wrap; }
+/* Two buttons that read as one. */
+.hwb-button-pair { display: flex; }
+.hwb-button-pair > button:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0; }
+.hwb-button-pair > button.clickable-icon { height: var(--input-height); padding-inline: var(--size-4-2); border-start-start-radius: 0; border-end-start-radius: 0; background: var(--interactive-normal); box-shadow: var(--input-shadow); }
+.hwb-button-pair > button.clickable-icon:hover { background: var(--interactive-hover); box-shadow: var(--input-shadow-hover); }
+.hwb-home > .hwb-notice { margin-top: var(--size-4-4); }
 .hwb-home-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--size-4-8); }
 .hwb-home-section { min-width: 0; margin-top: var(--size-4-8); font-size: var(--font-ui-small); }
 .hwb-home-section > ul { margin: 0; padding: 0; list-style: none; }
@@ -227,17 +263,30 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 .hwb-activity-legend { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin-top: var(--size-4-1); }
 .hwb-activity-legend .hwb-activity-day { width: 11px; }
 .hwb-wide-input { width: 340px; max-width: 100%; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); }
+.setting-item.hwb-with-example { flex-wrap: wrap; }
+.setting-item.hwb-with-example > * { flex: 1 0 100%; margin-inline: 0; }
+.setting-item.hwb-with-example > .setting-item-control { margin-top: var(--size-4-2); }
+.setting-item.hwb-with-example .hwb-wide-input { width: 100%; }
+.hwb-more-options { padding-block: var(--size-4-3); border-top: var(--border-width) solid var(--background-modifier-border); }
+.hwb-more-options summary { color: var(--text-muted); font-size: var(--font-ui-small); cursor: pointer; }
 textarea.hwb-entry { width: 100%; resize: vertical; }
 
 /* On a phone, Obsidian's buttons float over the end of a view. */
 .is-phone :is(.hwb-home, .hwb-scroller)::after { content: ''; display: block; height: var(--view-bottom-spacing, 0px); }
 
 /* Folder notes, in Obsidian's file explorer */
-.hwb-has-folder-note .nav-folder-title-content { text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
+.nav-folder-title[data-hwb-style^='bold'] .nav-folder-title-content { font-weight: var(--font-bold); }
+.nav-folder-title[data-hwb-style$='italic'] .nav-folder-title-content { font-style: italic; }
+.nav-folder-title[data-hwb-style='underline'] .nav-folder-title-content { text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
 .hwb-overview ul { margin-block: 0; }
 .nav-file-title.hwb-hidden-folder-note { display: none; }
 .nav-folder-title.hwb-active-folder-note { background-color: var(--nav-item-background-active); color: var(--nav-item-color-active); }
 
+@container (max-width: 760px) {
+  .hwb-home-bar { flex-direction: column; align-items: stretch; }
+  .hwb-home-bar > .hwb-home-new { flex: none; }
+  .hwb-home-bar .hwb-actions { margin-inline-start: 0; }
+}
 @container (max-width: 640px) {
   .hwb-home-lists { grid-template-columns: 1fr; }
 }
@@ -252,3 +301,23 @@ textarea.hwb-entry { width: 100%; resize: vertical; }
 .hwb-publish-problems summary { color: var(--text-warning); }
 .hwb-publish-problems > button { margin-top: var(--size-4-2); }
 .hwb-fix-list { max-height: 40vh; margin-bottom: var(--size-4-3); overflow: auto; overflow-wrap: anywhere; font-size: var(--font-ui-small); }
+
+/* Settings */
+.setting-item.hwb-status-row { flex-direction: row; align-items: flex-start; gap: 0; }
+.hwb-status-row > .setting-item-info { flex: 1; }
+.hwb-status-row > .setting-item-control { flex: none; width: auto; margin: 0; }
+.hwb-status-row > .hwb-status-icon { display: flex; flex: none; margin-inline-end: var(--size-4-3); --icon-size: var(--icon-l); color: var(--text-muted); }
+.hwb-status-row[data-state='ok'] .hwb-status-icon { color: var(--text-success); }
+.hwb-status-row[data-state='warning'] .hwb-status-icon { color: var(--text-warning); }
+.hwb-status-row .setting-item-description { overflow-wrap: anywhere; white-space: pre-line; user-select: text; }
+.hwb-found { padding-top: var(--size-4-1); color: var(--text-muted); font-family: var(--font-monospace); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; user-select: text; }
+.setting-item-info > .hwb-error:not(:empty) { padding-top: var(--size-4-1); }
+input[type='text'].hwb-invalid { border-color: var(--text-error); }
+.setting-item-control input.hwb-number-input { width: 80px; }
+/* Before Obsidian 1.13, which draws these itself */
+.hwb-settings-link { cursor: pointer; }
+.hwb-settings-value { color: var(--text-muted); font-size: var(--font-ui-small); }
+.setting-item.hwb-settings-back { justify-content: flex-start; gap: 0; }
+.hwb-settings-back > .clickable-icon { margin-inline: calc(-1 * var(--size-4-2)) var(--size-4-1); }
+.hwb-settings-back > .setting-item-info { flex: none; }
+.hwb-settings-group + .hwb-settings-group { margin-top: var(--size-4-4); }

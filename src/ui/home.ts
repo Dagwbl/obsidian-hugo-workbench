@@ -1,4 +1,4 @@
-import { debounce, ItemView, moment, setIcon } from 'obsidian'
+import { debounce, ItemView, moment } from 'obsidian'
 import type { WorkspaceLeaf } from 'obsidian'
 import { activityWeeks, withoutTranslations } from '../core/activity'
 import { buildCollections } from '../core/collections'
@@ -7,12 +7,12 @@ import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
 import type { PageEntry, PageFilter } from '../types'
 import { openPage } from './actions'
-import { renderLanguageChips } from './chips'
+import { renderLanguageChips, renderProblem } from './chips'
 import { NewPostModal } from './new-post'
 import { AddEntryModal, startPost } from './post-type'
 import { PublishModal } from './publish'
 import { EMPTY_FILTER } from './settings'
-import { formatDay, keepFocus } from './util'
+import { formatDay, iconButton, keepFocus, labelButton } from './util'
 
 export const HOME_VIEW = 'hugo-workbench-home'
 const ROWS = 8
@@ -46,18 +46,15 @@ export class HomeView extends ItemView {
       this.contentEl.empty()
       this.renderHeader()
       const { store } = this.plugin
-      if (store.problem) {
-        const notice = this.contentEl.createDiv({ cls: 'hwb-notice', attr: { role: 'status' } })
-        setIcon(notice.createSpan({ cls: 'hwb-notice-icon' }), 'alert-triangle')
-        notice.createSpan({ cls: 'hwb-notice-text', text: store.problem })
-      }
+      if (store.problem) renderProblem(this.contentEl, this.plugin)
       if (!store.ready) {
         this.contentEl.createDiv({ cls: 'hwb-empty', text: 'Reading pages…' })
         return
       }
       const lists = this.contentEl.createDiv({ cls: 'hwb-home-lists' })
-      this.renderList(lists, 'Drafts', { draft: 'draft' }, 'No drafts.')
-      this.renderList(lists, 'Scheduled', { draft: 'scheduled' }, '')
+      const waiting = lists.createDiv()
+      this.renderList(waiting, 'Drafts', { draft: 'draft' }, 'No drafts.')
+      this.renderList(waiting, 'Scheduled', { draft: 'scheduled' }, '')
       this.renderList(lists, 'Recent posts', { draft: 'published' }, 'Nothing published yet.')
       this.renderActivity()
       this.renderCollections()
@@ -77,17 +74,21 @@ export class HomeView extends ItemView {
     const bar = this.contentEl.createDiv({ cls: 'hwb-home-bar' })
     const create = bar.createDiv({ cls: 'hwb-home-new' })
     for (const type of postTypes) {
-      this.button(create, [type.icon, type.name].filter(Boolean).join(' '), `new|${type.id}`, () => startPost(plugin, type))
+      // Opening a page and adding to it belong together.
+      const pair = create.createDiv({ cls: 'hwb-button-pair' })
+      this.button(pair, [type.icon, type.name].filter(Boolean).join(' '), `new|${type.id}`, () => startPost(plugin, type))
         .setAttribute('aria-label', type.askTitle ? `New ${type.name}` : `Open or create ${type.name}`)
+      if (type.entry) iconButton(pair, 'plus', `Add to ${type.name}`, () => new AddEntryModal(plugin, type).open()).dataset.focusKey = `add|${type.id}`
     }
-    if (!postTypes.length) this.button(create, 'New post', 'new', () => new NewPostModal(plugin).open(), 'mod-cta')
-    for (const type of postTypes.filter((t) => t.entry)) this.button(create, `+ Add to ${type.name}`, `add|${type.id}`, () => new AddEntryModal(plugin, type).open())
+    if (!postTypes.length) labelButton(create, 'plus', 'New post', () => new NewPostModal(plugin).open(), 'mod-cta').dataset.focusKey = 'new'
 
     const actions = bar.createDiv({ cls: 'hwb-actions' })
-    this.button(actions, 'Dashboard', 'dashboard', () => void plugin.openDashboard())
-    if (!ON_COMPUTER) return
-    this.button(actions, 'Preview', 'preview', () => void plugin.openPreview())
-    this.button(actions, 'Publish…', 'publish', () => new PublishModal(plugin).open())
+    labelButton(actions, 'newspaper', 'Dashboard', () => void plugin.openDashboard()).dataset.focusKey = 'dashboard'
+    if (ON_COMPUTER) {
+      labelButton(actions, 'monitor-play', 'Preview', () => void plugin.openPreview()).dataset.focusKey = 'preview'
+      labelButton(actions, 'upload', 'Publish…', () => new PublishModal(plugin).open()).dataset.focusKey = 'publish'
+    }
+    iconButton(actions, 'settings', 'Open settings', () => plugin.openSettings()).dataset.focusKey = 'open-settings'
   }
 
   private renderList(parent: HTMLElement, name: string, change: Partial<PageFilter>, empty: string) {
@@ -115,7 +116,8 @@ export class HomeView extends ItemView {
     }
     link.addEventListener('click', open)
     link.addEventListener('auxclick', (evt) => { if (evt.button === 1) open(evt) })
-    if (this.plugin.store.site.languages.length > 1) renderLanguageChips(row, this.plugin, page, false)
+    // One language on every row says nothing.
+    if (Object.keys(this.plugin.store.statusOf(page).existing).length > 1) renderLanguageChips(row, this.plugin, page, false)
     row.createSpan({ cls: 'hwb-home-date', text: page.date ?? 'No date' })
   }
 

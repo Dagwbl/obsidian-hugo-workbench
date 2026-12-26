@@ -106,12 +106,27 @@ export class PostTypeModal extends Modal {
     const { contentEl, draft, plugin } = this
     const { languages } = plugin.store.site
     this.setTitle(this.type ? `Edit ${this.type.name}` : 'New post type')
-    this.text('Name', 'Such as Diary.', 'name')
-    this.text('Icon', 'An emoji, if you like.', 'icon')
-    this.text('File', 'Inside the content folder. {{title}} is the title; dates look like {{YYYY-MM-DD}} or {{HHmm}}.', 'path')
-    this.text('Archetype', 'The Hugo template to start from, such as diary for archetypes/diary.md. Leave empty to let Hugo choose by folder.', 'archetype')
+    this.text(contentEl, 'Name', 'Such as Diary.', 'name')
+    this.text(contentEl, 'Icon', 'An emoji, if you like.', 'icon')
+    // The example says more about the pattern than a description can, so it stands right below it.
+    const file = this.text(contentEl, 'File', 'Inside the content folder. {{title}} is the title; dates look like {{YYYY-MM-DD}} or {{HHmm}}.', 'path')
+    file.settingEl.addClass('hwb-with-example')
+    this.exampleEl = file.settingEl.createDiv({ cls: 'hwb-path-preview', attr: { 'aria-live': 'polite' } })
+    new Setting(contentEl).setName('Ask for a title').setDesc('Turn this off to open or create the page at once, as for a diary.').addToggle((toggle) => {
+      toggle.toggleEl.setAttribute('aria-label', 'Ask for a title')
+      toggle.setValue(draft.askTitle).onChange((value) => {
+        draft.askTitle = value
+        this.changed()
+      })
+    })
+    this.text(contentEl, 'Add text as', 'Adds a button that puts text at the end of the page, such as ### {{HH:mm}} {{text}}. Leave empty for no button.', 'entry')
+
+    const more = contentEl.createEl('details', { cls: 'hwb-more-options' })
+    more.open = !!(draft.archetype || draft.language)
+    more.createEl('summary', { text: 'More options' })
+    this.text(more, 'Archetype', 'The Hugo template to start from, such as diary for archetypes/diary.md. Leave empty to let Hugo choose by folder.', 'archetype')
     if (languages.length > 1) {
-      new Setting(contentEl).setName('Language').addDropdown((dropdown) => {
+      new Setting(more).setName('Language').addDropdown((dropdown) => {
         dropdown.selectEl.setAttribute('aria-label', 'Language')
         dropdown.addOption('', 'Default language of the site')
         for (const { key, label } of languages) dropdown.addOption(key, label || key)
@@ -121,16 +136,7 @@ export class PostTypeModal extends Modal {
         })
       })
     }
-    new Setting(contentEl).setName('Ask for a title').setDesc('Turn this off to open or create the page at once, as for a diary.').addToggle((toggle) => {
-      toggle.toggleEl.setAttribute('aria-label', 'Ask for a title')
-      toggle.setValue(draft.askTitle).onChange((value) => {
-        draft.askTitle = value
-        this.changed()
-      })
-    })
-    this.text('Add text as', 'Adds a button that puts text at the end of the page, such as ### {{HH:mm}} {{text}}. Leave empty for no button.', 'entry')
 
-    this.exampleEl = contentEl.createDiv({ cls: 'hwb-path-preview', attr: { 'aria-live': 'polite' } })
     this.errorEl = contentEl.createDiv({ cls: 'hwb-error', attr: { role: 'alert' } })
     const buttons = contentEl.createDiv({ cls: 'modal-button-container' })
     if (this.type) new ButtonComponent(buttons).setButtonText('Delete').setClass('mod-warning').onClick(() => this.finish(null)).setTooltip('Delete this post type. Your posts are not touched')
@@ -143,8 +149,8 @@ export class PostTypeModal extends Modal {
 
   onClose() { this.contentEl.empty() }
 
-  private text(name: string, desc: string, key: 'name' | 'icon' | 'path' | 'archetype' | 'entry') {
-    new Setting(this.contentEl).setName(name).setDesc(desc).addText((text) => {
+  private text(parent: HTMLElement, name: string, desc: string, key: 'name' | 'icon' | 'path' | 'archetype' | 'entry') {
+    return new Setting(parent).setName(name).setDesc(desc).addText((text) => {
       text.inputEl.setAttribute('aria-label', name)
       if (key === 'path' || key === 'entry') text.inputEl.addClass('hwb-wide-input')
       text.setValue(this.draft[key]).onChange((value) => {

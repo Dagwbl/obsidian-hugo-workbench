@@ -31,6 +31,9 @@ export function noteNameProblem(name: string): string | null {
   return /[\\/:*?"<>|]/.test(name) ? 'A filename cannot contain \\ / : * ? " < > or |.' : null
 }
 
+/** Whether notes with this name cannot be told apart unless each is in its own folder. */
+export const needsFolderName = (name: string) => !PLACEHOLDER.test(name.trim() || DEFAULT_NOTE_NAME)
+
 /** Where the note of a folder goes, without its ending. */
 export function notePath(folder: string, rules: NoteRules): string {
   const name = template(rules).replace(PLACEHOLDER, () => nameOf(folder))
