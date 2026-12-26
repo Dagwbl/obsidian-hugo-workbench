@@ -1,4 +1,4 @@
-import { debounce, PluginSettingTab, Setting } from 'obsidian'
+import { debounce, PluginSettingTab, requireApiVersion, Setting } from 'obsidian'
 import type { SettingDefinitionGroup, SettingDefinitionRender } from 'obsidian'
 import { MAIN_SECTIONS } from '../core/pages'
 import type { PostType } from '../core/post-types'
@@ -120,7 +120,9 @@ export class WorkbenchSettingTab extends PluginSettingTab {
   }
 
   /** Only called by Obsidian before 1.13. */
-  display() {
+  display() { this.drawPage() }
+
+  private drawPage() {
     this.cleanUp()
     this.containerEl.empty()
     const draw = (item: SettingDefinitionRender) => {
@@ -170,7 +172,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
       ...field,
       render: (setting, group) => {
         field.render(setting, group)
-        return this.plugin.store.onChange(() => setting.setDesc(describe()))
+        return this.plugin.store.onChange(() => { setting.setDesc(describe()) })
       },
     }
   }
@@ -210,8 +212,8 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     this.plugin.registerPostTypes()
     this.plugin.store.emit()
     // Before Obsidian 1.13 there is no update().
-    if (typeof this.update === 'function') this.update()
-    else this.display()
+    if (requireApiVersion('1.13.0')) this.update()
+    else this.drawPage()
   }
 
   private limit(name: string, key: 'titleMax' | 'descriptionMax'): SettingDefinitionRender {
