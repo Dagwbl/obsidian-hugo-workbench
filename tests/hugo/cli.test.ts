@@ -42,6 +42,8 @@ describe('parseHugoConfig', () => {
     expect([{ useembedded: 'fallback' }, { useembedded: 'always' }, { enabledefault: true }].map((l) => read(l)?.links)).toEqual([true, true, true])
     expect([{ useembedded: 'auto' }, { useembedded: 'never' }, {}].map((l) => read(l)?.links)).toEqual([false, false, false])
     expect(read({}, { mark: { enable: true } })?.highlights).toBe(true)
+    expect(parseHugoConfig('{"publishdir":"./docs/"}').publishDir).toBe('docs')
+    expect(parseHugoConfig('{"publishdir":"public"}').publishDir).toBeUndefined()
     expect(parseHugoConfig('{"buildfuture":true,"buildexpired":true}')).toMatchObject({ buildFuture: true, buildExpired: true })
   })
 

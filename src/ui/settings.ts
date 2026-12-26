@@ -45,6 +45,10 @@ export interface WorkbenchSettings {
   folderNoteTemplate: string
   autoFolderNotes: boolean
   excludedFolders: string[]
+  /** Leaves Hugo's own files and folders out of the file explorer. */
+  hideHugoFiles: boolean
+  /** Other paths to leave out, or with "!" in front to keep. "*" is any text. */
+  hiddenFiles: string[]
   /** Folders shown open in the collection list. Null until one is opened or closed: the main sections. */
   openCollections: string[] | null
   /** Only used by old versions of Obsidian: whether the post details were put in the sidebar. */
@@ -83,6 +87,8 @@ const DEFAULTS: WorkbenchSettings = {
   folderNoteTemplate: '',
   autoFolderNotes: false,
   excludedFolders: [],
+  hideHugoFiles: false,
+  hiddenFiles: [],
   openCollections: null,
   panelAdded: false,
   lastSite: null,
@@ -131,6 +137,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
         items: [
           this.toggle('Open home at startup', 'Show your posts when this vault opens.', 'homeAtStartup'),
           this.folderNotesPage(),
+          this.hiddenFilesPage(),
         ],
       },
       this.postTypes(),
@@ -273,6 +280,36 @@ export class WorkbenchSettingTab extends PluginSettingTab {
           ],
         },
       ],
+    }
+  }
+
+  private hiddenFilesPage(): SettingDefinitionPage {
+    const { hiddenFiles, settings } = this.plugin
+    const { vault } = this.app
+    return {
+      type: 'page',
+      name: 'Hidden files',
+      desc: 'Leave files and folders out of the file explorer. Links and search still find them.',
+      displayValue: () => (settings.hideHugoFiles || settings.hiddenFiles.length ? 'On' : 'Off'),
+      items: [{
+        type: 'group',
+        items: [
+          // Not when the vault is only the content folder.
+          this.toggle('Hide Hugo\'s own files', 'Themes, layouts, config, the built site and the like. Your content and static folders stay.', 'hideHugoFiles', () => hiddenFiles.refresh(), () => settings.hideHugoFiles || hiddenFiles.hugoFiles.length > 0),
+          this.text({
+            name: 'Also hide',
+            desc: 'Or right-click a file or folder and choose "Hide in file explorer". Separate paths with commas. * stands for any text, as in *.pdf, and ! in front keeps something visible.',
+            value: () => settings.hiddenFiles.join(', '),
+            placeholder: 'None',
+            list: true,
+            suggest: () => vault.getAllLoadedFiles().map((file) => file.path),
+            save: (value) => {
+              settings.hiddenFiles = splitList(value).map((part) => (part.startsWith('!') ? `!${cleanDir(part.slice(1))}` : cleanDir(part))).filter((part) => part && part !== '!')
+              hiddenFiles.refresh()
+            },
+          }),
+        ],
+      }],
     }
   }
 
@@ -472,7 +509,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     }
   }
 
-  private toggle(name: string, desc: string, key: 'homeAtStartup' | 'folderNotes' | 'autoFolderNotes', changed?: () => void, visible?: () => boolean): SettingDefinitionRender {
+  private toggle(name: string, desc: string, key: 'homeAtStartup' | 'hideHugoFiles' | 'folderNotes' | 'autoFolderNotes', changed?: () => void, visible?: () => boolean): SettingDefinitionRender {
     const { settings } = this.plugin
     return {
       name,

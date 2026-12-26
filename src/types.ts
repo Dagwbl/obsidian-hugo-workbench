@@ -11,6 +11,8 @@ export interface HugoSite {
   mainSections?: string[]
   /** What the site turns into HTML beyond plain Markdown. Absent, or a part of it, when that is not known. */
   renders?: { links?: boolean; callouts?: boolean; highlights?: boolean }
+  /** Where the site is built to. Absent when that is the usual folder, public. */
+  publishDir?: string
   /** The site publishes pages before their date. */
   buildFuture?: boolean
   /** The site keeps pages after they expire. */
