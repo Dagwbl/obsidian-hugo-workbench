@@ -1,0 +1,57 @@
+# Hugo Workbench guide
+
+[Back to the README](../README.md)
+
+## Where your site can be
+
+The plugin finds your site when the vault is:
+
+- the site itself,
+- a folder inside the site, such as `content`, or
+- a larger vault with the site up to two folders deep.
+
+If there are several sites, or yours is somewhere else, set **Site folder** in the settings. The content folder must be inside the vault.
+
+## Collections
+
+Hugo gives two filenames a special meaning, and so does the plugin:
+
+- `_index.md` is the page of a folder. Its `title`, `description` and `weight` name, describe and sort the collection. These files are not listed as posts.
+- `index.md` makes its folder one post. Everything else in the folder belongs to that post and is shown as its files.
+
+A warning sign marks a folder that Hugo gives no page, although its neighbours have one. The order is by `weight`, then by title; your theme may sort differently.
+
+![Moving a post: old and new addresses, and the redirect](images/move.png)
+
+**Moving a post** takes its translations and its files along. The old address is added to the post's `aliases`, which is how Hugo makes redirects. This uses the addresses Hugo reports before and after the move, so it works with any `permalinks` setting. If another page points to the old file with a `ref` shortcode and the site stops building, you are told at once. Moving a file in Obsidian's own file list does not add a redirect.
+
+## Publishing
+
+![The publish window, with changed pages, images and other files](images/publish.png)
+
+Only what you tick is committed. Drafts, and files that are not content, start unticked. **A pushed draft is not on your site, but anyone who can see the repository can read it.**
+
+If the remote changed the same lines as you, the merge is undone and your commit stays on your computer. Merge with Git, then publish again. The plugin never force-pushes.
+
+## Settings
+
+| Setting | Default | Notes |
+|---|---|---|
+| Site folder | Found automatically | The folder with your Hugo config file. |
+| Hugo path | Found automatically | Set it if Hugo is somewhere unusual. |
+| Server arguments | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
+| Translated folders | Your `mainSections` | Where the dashboard points out missing translations. `*` means everywhere. |
+| Required fields | `title, date` | A missing one is shown as a problem. |
+| Longest title | 60 | Chinese, Japanese and Korean characters count as two. |
+| Longest description | 160 | Counted the same way. |
+
+## Limits
+
+- YAML and TOML front matter can be edited. JSON can only be read, so moving such a post adds no redirect.
+- Comments inside an `aliases` list are lost when a redirect is added to it.
+- A post is in one collection, the folder it is in. Hugo's `series` and other taxonomies are not shown.
+- Only `.md` files are listed.
+- Translations are matched by filename (`post.fr.md`) or language folder. Hugo's `translationKey` field is not read.
+- Preview does not properly support sites with a separate domain for each language.
+- If Obsidian crashes or is force-quit during a preview, the Hugo server keeps running until you stop it.
+- Windows and Linux are new and less tested than macOS. Please [report problems](https://github.com/Dagwbl/obsidian-hugo-workbench/issues).

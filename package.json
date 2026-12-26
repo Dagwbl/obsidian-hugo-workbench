@@ -1,7 +1,7 @@
 {
   "name": "obsidian-hugo-workbench",
   "version": "0.1.0",
-  "description": "A Hugo workbench inside Obsidian: content dashboard, post sidebar, archetype-based new posts and live preview.",
+  "description": "Organize, check, preview and publish your Hugo site without leaving your vault.",
   "license": "MIT",
   "private": true,
   "type": "module",

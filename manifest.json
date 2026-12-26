@@ -3,7 +3,7 @@
   "name": "Hugo Workbench",
   "version": "0.1.0",
   "minAppVersion": "1.7.2",
-  "description": "Manage, check, create and preview Hugo content without leaving your vault.",
+  "description": "Organize, check, preview and publish your Hugo site without leaving your vault.",
   "author": "Dagwbl",
   "isDesktopOnly": true
 }
