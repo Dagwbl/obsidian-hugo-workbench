@@ -108,7 +108,7 @@ npm test        # needs Hugo and Git
 npm run lint
 ```
 
-To release, set the same version in `manifest.json`, `package.json` and `versions.json`, commit, and push a tag with that version.
+To release, set the same version in `manifest.json`, `package.json` and `versions.json`, commit, and push a tag with that version. Or run the Release workflow on GitHub, which creates the tag.
 
 ---
 
