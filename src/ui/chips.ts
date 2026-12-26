@@ -1,8 +1,9 @@
 import { Menu } from 'obsidian'
 import type HugoWorkbenchPlugin from '../main'
-import type { PageEntry } from '../types'
+import { pageState } from '../core/pages'
+import type { HugoSite, PageEntry, PageState } from '../types'
 import { createTranslation, openPage } from './actions'
-import { showMenu } from './util'
+import { formatDay, showMenu } from './util'
 
 /** One button per site language: open it, create it, or see which files clash. */
 export function renderLanguageChips(parent: HTMLElement, plugin: HugoWorkbenchPlugin, page: PageEntry, offerMissing = true) {
@@ -43,4 +44,22 @@ export function renderLanguageChips(parent: HTMLElement, plugin: HugoWorkbenchPl
       })
     }
   }
+}
+
+const STATES: Record<Exclude<PageState, 'live'>, string> = { draft: 'Draft', scheduled: 'Scheduled', expired: 'Expired' }
+
+/** Says why readers cannot see a page. Nothing for one that is online. */
+export function renderState(parent: HTMLElement, page: PageEntry, site: HugoSite) {
+  const state = pageState(page, site)
+  if (state === 'live') return
+  const badge = parent.createSpan({ cls: 'hwb-badge', text: STATES[state] })
+  if (state !== 'draft') badge.title = stateNote(page, site)
+}
+
+/** When a page goes online or went off again, in a sentence. "" for any other page. */
+export function stateNote(page: PageEntry, site: HugoSite): string {
+  const state = pageState(page, site)
+  const day = (time: number | null) => formatDay(new Date(time ?? 0).toISOString(), 'LLL')
+  if (state === 'scheduled') return `Goes online with the first build after ${day(page.publishAt)}.`
+  return state === 'expired' ? `Off your site since the first build after ${day(page.expireAt)}.` : ''
 }

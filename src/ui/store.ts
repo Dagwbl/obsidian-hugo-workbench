@@ -1,8 +1,10 @@
+import { access } from 'node:fs/promises'
+import { join } from 'node:path'
 import { Component, FileSystemAdapter, TFile } from 'obsidian'
 import type { TAbstractFile } from 'obsidian'
 import { splitContent } from '../core/collections'
 import { parseFrontMatter } from '../core/frontmatter'
-import { buildPage, inContent, translationStatus } from '../core/pages'
+import { buildPage, inContent, pageDates, translationStatus } from '../core/pages'
 import { findHugo, HugoCli, isOldHugo, OLDEST_HUGO } from '../hugo/cli'
 import { findSite, SitePaths } from '../hugo/site-folder'
 import type HugoWorkbenchPlugin from '../main'
@@ -160,6 +162,14 @@ export class PageStore extends Component {
 
   toSite(vaultPath: string): string | null { return this.paths ? this.paths.toSite(vaultPath) : vaultPath }
 
+  /** Whether the site publishes a file at this address. Files of themes are not known here. */
+  async isPublished(address: string): Promise<boolean> {
+    const { paths } = this
+    if (!paths || !address) return false
+    const places = ['static', 'assets', ...this.siteContentDirs].map((dir) => join(paths.siteRoot, dir, address))
+    return (await Promise.all(places.map((place) => access(place).then(() => true, () => false)))).includes(true)
+  }
+
   private async runList() {
     do {
       this.listAgain = false
@@ -176,7 +186,8 @@ export class PageStore extends Component {
         this.listProblem = `Hugo could not list the pages, so addresses may be missing or old. ${messageOf(e)}`
       }
       for (const [path, page] of this.pages) {
-        this.pages.set(path, { ...page, permalink: this.rows.get(path.normalize('NFC'))?.permalink || null })
+        const row = this.rows.get(path.normalize('NFC'))
+        this.pages.set(path, { ...page, permalink: row?.permalink || null, ...(row ? pageDates(row, {}) : {}) })
       }
       this.pagesChanged()
     } while (this.listAgain)
@@ -198,7 +209,8 @@ export class PageStore extends Component {
       step = ''
       paths = new SitePaths(vaultRoot, await findSite(vaultRoot, settings.siteFolder))
       step = 'Hugo could not read this site\'s settings. '
-      const binary = await findHugo(settings.hugoPath)
+      const hugoPath = await this.plugin.adoptHugoPath()
+      const binary = await findHugo(hugoPath)
       if (binary) {
         cli = new HugoCli(binary, paths.siteRoot)
         version = await cli.version()
@@ -211,8 +223,8 @@ export class PageStore extends Component {
         site = paths.siteInVault(own)
       } else {
         const languages = settings.lastSite ? '' : 'the languages are unknown, and '
-        problem = settings.hugoPath
-          ? `Hugo was not found at ${settings.hugoPath}. Correct the Hugo path in the settings, or clear it to search automatically.`
+        problem = hugoPath
+          ? `Hugo was not found at ${hugoPath}. Correct the Hugo path in the settings, or clear it to search automatically.`
           : 'Hugo was not found. Install it, or set the Hugo path in the settings.'
         problem += ` Until then ${languages}there are no page addresses, new posts or preview.`
       }

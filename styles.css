@@ -237,3 +237,14 @@ textarea.hwb-entry { width: 100%; resize: vertical; }
 @container (max-width: 640px) {
   .hwb-home-lists { grid-template-columns: 1fr; }
 }
+
+/* What looks different on the site */
+.hwb-problems { width: 100%; margin: 0; padding: 0; list-style: none; font-size: var(--font-ui-small); }
+.hwb-problems li { margin: 0; padding: var(--size-4-1) 0 var(--size-4-1) var(--size-4-2); border-inline-start: 2px solid var(--text-warning); overflow-wrap: anywhere; }
+.hwb-problems li + li { margin-top: var(--size-4-2); }
+.hwb-problems li.is-error { border-color: var(--text-error); }
+.hwb-notice.is-error { border-color: var(--text-error); }
+.hwb-publish-problems { padding: 0 0 var(--size-4-2) var(--size-4-6); font-size: var(--font-ui-small); }
+.hwb-publish-problems summary { color: var(--text-warning); }
+.hwb-publish-problems > button { margin-top: var(--size-4-2); }
+.hwb-fix-list { max-height: 40vh; margin-bottom: var(--size-4-3); overflow: auto; overflow-wrap: anywhere; font-size: var(--font-ui-small); }

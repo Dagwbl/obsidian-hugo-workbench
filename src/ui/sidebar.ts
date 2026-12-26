@@ -2,11 +2,14 @@ import { debounce, ItemView, Notice, setIcon, ToggleComponent } from 'obsidian'
 import type { WorkspaceLeaf } from 'obsidian'
 import { checkPage, slugify } from '../core/checks'
 import { collectionPage } from '../core/collections'
+import { pageState } from '../core/pages'
+import type { ContentProblem } from '../core/content'
 import { asText, getField, parseFrontMatter } from '../core/frontmatter'
 import type HugoWorkbenchPlugin from '../main'
 import type { CheckResult, PageEntry, ParsedFrontMatter } from '../types'
 import { editValue } from './actions'
-import { renderLanguageChips } from './chips'
+import { renderLanguageChips, stateNote } from './chips'
+import { FixContentModal, openAtLine, pageProblems, renderProblems } from './content'
 import { MovePostModal } from './move'
 import { PublishModal } from './publish'
 import { iconButton, isWebUrl, keepFocus, messageOf, readableUrl } from './util'
@@ -61,17 +64,18 @@ export class SidebarView extends ItemView {
       if (request === this.request) this.renderEmpty(`This file could not be read. ${messageOf(e)}`)
       return
     }
+    const page = store.build(file.path, text)
+    const problems = await pageProblems(this.plugin, page, text)
     if (request !== this.request) return
     // Do not wipe a slug while it is being typed. Leaving the field refreshes again.
     if (this.shownPath === file.path && this.isEditingSlug()) {
       this.refreshSkipped = true
       return
     }
-    const page = store.build(file.path, text)
     const fm = parseFrontMatter(text)
     this.refreshSkipped = false
     this.rendering = true
-    try { keepFocus(this.contentEl, () => this.render(page, fm)) } finally { this.rendering = false }
+    try { keepFocus(this.contentEl, () => this.render(page, fm, problems)) } finally { this.rendering = false }
   }
 
   /** Removing a focused field fires its blur event, which must not start another render. */
@@ -91,7 +95,7 @@ export class SidebarView extends ItemView {
     this.contentEl.createDiv({ cls: 'hwb-empty', text: message })
   }
 
-  private render(page: PageEntry, fm: ParsedFrontMatter) {
+  private render(page: PageEntry, fm: ParsedFrontMatter, problems: ContentProblem[]) {
     this.contentEl.empty()
     this.shownPath = page.path
 
@@ -118,6 +122,15 @@ export class SidebarView extends ItemView {
     if (this.plugin.store.site.languages.length > 1) renderLanguageChips(this.section('Translations'), this.plugin, page)
 
     this.renderChecks(fm)
+    if (problems.length) this.renderContent(page, problems)
+  }
+
+  private renderContent(page: PageEntry, problems: ContentProblem[]) {
+    const section = this.section('Different on your site')
+    renderProblems(section, problems, (line) => void openAtLine(this.app, page.path, line))
+    if (!problems.some((p) => p.fix ?? p.needsFolder)) return
+    section.createEl('button', { text: 'Convert links and images…', attr: { type: 'button', 'data-focus-key': 'convert' } })
+      .addEventListener('click', () => new FixContentModal(this.plugin, page.path).open())
   }
 
   private renderCollection(page: PageEntry) {
@@ -199,7 +212,8 @@ export class SidebarView extends ItemView {
 
   private renderUrl(page: PageEntry) {
     const { store } = this.plugin
-    const section = this.section(page.draft ? 'Address once published' : 'Live address')
+    const state = pageState(page, store.site)
+    const section = this.section(state === 'live' ? 'Live address' : state === 'expired' ? 'Address until it expired' : 'Address once published')
     const url = page.permalink
     if (url) {
       const row = section.createDiv({ cls: 'hwb-field' })
@@ -218,6 +232,8 @@ export class SidebarView extends ItemView {
         text: store.updating ? 'Asking Hugo for the address…' : store.problem ?? (store.cli ? 'Hugo gives this page no address.' : 'Looking for Hugo…'),
       })
     }
+    const note = stateNote(page, store.site)
+    if (note) section.createDiv({ cls: 'hwb-hint', text: note })
     const buttons = section.createDiv({ cls: 'hwb-buttons' })
     buttons.createEl('button', { text: 'Publish…', attr: { type: 'button', 'data-focus-key': 'publish' } })
       .addEventListener('click', () => new PublishModal(this.plugin, page.path).open())

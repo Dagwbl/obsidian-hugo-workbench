@@ -36,6 +36,7 @@ describe('HugoCli', () => {
     // Hugo before 0.156 or so does not report language names.
     if (site.languages[0]!.label === 'en') site.languages.forEach((l) => { l.label = l.key === 'en' ? 'English' : 'Chinese' })
     expect(site).toEqual({
+      renders: { links: true, callouts: false, highlights: false },
       baseUrl: 'https://example.org/blog',
       contentDir: 'content',
       defaultLanguage: 'en',

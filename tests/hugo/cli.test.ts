@@ -9,17 +9,17 @@ const HEADER = 'path,slug,title,date,expiryDate,publishDate,draft,permalink,kind
 describe('parseHugoList', () => {
   it('reads quoted commas, doubled quotes and newlines', () => {
     const csv = `${HEADER}\n` +
-      'content/a.md,,"A, ""q""\nsecond line",2025-01-01T00:00:00Z,,,false,https://h.io/a/,page,posts\n' +
+      'content/a.md,,"A, ""q""\nsecond line",2025-01-01T00:00:00Z,2027-01-01T00:00:00Z,2026-01-01T00:00:00Z,false,https://h.io/a/,page,posts\n' +
       'content/_index.md,,,,,,true,https://h.io/,home,\n'
     expect(parseHugoList(csv)).toEqual([
-      { path: 'content/a.md', permalink: 'https://h.io/a/', kind: 'page', section: 'posts' },
-      { path: 'content/_index.md', permalink: 'https://h.io/', kind: 'home', section: '' },
+      { path: 'content/a.md', permalink: 'https://h.io/a/', kind: 'page', section: 'posts', publishDate: '2026-01-01T00:00:00Z', expiryDate: '2027-01-01T00:00:00Z' },
+      { path: 'content/_index.md', permalink: 'https://h.io/', kind: 'home', section: '', publishDate: '', expiryDate: '' },
     ])
   })
 
   it('finds columns by name, whatever their order', () => {
     expect(parseHugoList('kind,permalink,extra,path,section\r\npage,/a/,x,content/a.md,s\r\n'))
-      .toEqual([{ path: 'content/a.md', permalink: '/a/', kind: 'page', section: 's' }])
+      .toEqual([{ path: 'content/a.md', permalink: '/a/', kind: 'page', section: 's', publishDate: '', expiryDate: '' }])
   })
 
   it('uses forward slashes', () => {
@@ -37,6 +37,14 @@ describe('parseHugoList', () => {
 })
 
 describe('parseHugoConfig', () => {
+  it('knows what the site renders, however this version says it', () => {
+    const read = (link: object, extras: unknown = null) => parseHugoConfig(JSON.stringify({ markup: { goldmark: { renderhooks: { link }, extensions: { extras } } } })).renders
+    expect([{ useembedded: 'fallback' }, { useembedded: 'always' }, { enabledefault: true }].map((l) => read(l)?.links)).toEqual([true, true, true])
+    expect([{ useembedded: 'auto' }, { useembedded: 'never' }, {}].map((l) => read(l)?.links)).toEqual([false, false, false])
+    expect(read({}, { mark: { enable: true } })?.highlights).toBe(true)
+    expect(parseHugoConfig('{"buildfuture":true,"buildexpired":true}')).toMatchObject({ buildFuture: true, buildExpired: true })
+  })
+
   it('sorts languages as Hugo does and gives each its content folder', () => {
     // Shape printed by Hugo 0.173: per-language contentDir only shows up as a mount.
     const site = parseHugoConfig(JSON.stringify({
@@ -57,6 +65,7 @@ describe('parseHugoConfig', () => {
       },
     }))
     expect(site).toEqual({
+      renders: { links: false, highlights: false },
       baseUrl: 'https://h.io/',
       contentDir: 'c_zh',
       defaultLanguage: 'zh',
