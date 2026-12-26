@@ -89,7 +89,7 @@ export interface PageFilter {
   missingLanguage: string
 }
 
-export interface CheckResult { level: 'ok' | 'warn' | 'error'; field: string; message: string }
+export interface CheckResult { level: 'ok' | 'warn' | 'error'; field: string; message: string; /** How much of the limit is used, 1 being all of it. */ used?: number }
 
 export type ServerState = 'stopped' | 'starting' | 'running' | 'failed'
 export interface ServerStatus {

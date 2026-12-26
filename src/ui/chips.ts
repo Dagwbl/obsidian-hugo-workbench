@@ -1,4 +1,4 @@
-import { Menu } from 'obsidian'
+import { Menu, setIcon } from 'obsidian'
 import type HugoWorkbenchPlugin from '../main'
 import { pageState } from '../core/pages'
 import type { HugoSite, PageEntry, PageState } from '../types'
@@ -48,11 +48,28 @@ export function renderLanguageChips(parent: HTMLElement, plugin: HugoWorkbenchPl
 
 const STATES: Record<Exclude<PageState, 'live'>, string> = { draft: 'Draft', scheduled: 'Scheduled', expired: 'Expired' }
 
+/** What is wrong with the connection to Hugo, and where to correct it. Returns a function that shows it as it is now. */
+export function renderProblem(parent: HTMLElement, plugin: HugoWorkbenchPlugin): () => void {
+  const { store } = plugin
+  const notice = parent.createDiv({ cls: 'hwb-notice', attr: { role: 'status' } })
+  setIcon(notice.createSpan({ cls: 'hwb-notice-icon' }), 'alert-triangle')
+  const text = notice.createSpan({ cls: 'hwb-notice-text' })
+  const buttons = notice.createDiv({ cls: 'hwb-notice-buttons' })
+  buttons.createEl('button', { text: 'Open settings', attr: { type: 'button', 'data-focus-key': 'settings' } }).addEventListener('click', () => plugin.openSettings())
+  buttons.createEl('button', { text: 'Try again', attr: { type: 'button', 'data-focus-key': 'retry' } }).addEventListener('click', () => void store.reload())
+  const update = () => {
+    notice.toggle(!!store.problem)
+    text.setText(store.problem ?? '')
+  }
+  update()
+  return update
+}
+
 /** Says why readers cannot see a page. Nothing for one that is online. */
 export function renderState(parent: HTMLElement, page: PageEntry, site: HugoSite) {
   const state = pageState(page, site)
   if (state === 'live') return
-  const badge = parent.createSpan({ cls: 'hwb-badge', text: STATES[state] })
+  const badge = parent.createSpan({ cls: `hwb-badge is-${state}`, text: STATES[state] })
   if (state !== 'draft') badge.title = stateNote(page, site)
 }
 

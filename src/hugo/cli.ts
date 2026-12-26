@@ -88,6 +88,9 @@ export function isOldHugo(version: string): boolean {
   return !!major && (+major < oldMajor || (+major === oldMajor && +minor! < oldMinor))
 }
 
+/** "0.150.0" from the output of "hugo version", which also names the build. */
+export const shortVersion = (version: string) => /\bv(\d+(?:\.\d+)+)/.exec(version)?.[1] ?? version
+
 export class HugoCli {
   constructor(readonly binary: string, readonly siteRoot: string) {}
 

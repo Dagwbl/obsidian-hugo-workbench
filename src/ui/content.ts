@@ -1,7 +1,7 @@
 import { getLinkpath, MarkdownView, Modal, Notice } from 'obsidian'
 import type { App, TFile } from 'obsidian'
 import { applyFixes, checkContent } from '../core/content'
-import type { ContentProblem } from '../core/content'
+import type { ContentCheck, ContentProblem } from '../core/content'
 import { parseFrontMatter } from '../core/frontmatter'
 import { renamed } from '../core/move'
 import type HugoWorkbenchPlugin from '../main'
@@ -9,7 +9,11 @@ import { ON_COMPUTER } from '../node'
 import type { PageEntry } from '../types'
 import { openPage, saveOpenEditors } from './actions'
 import { giveFolder } from './move'
-import { messageOf } from './util'
+import { iconButton, messageOf } from './util'
+
+export const CHECK_NAMES: Record<ContentCheck, string> = {
+  comments: 'Obsidian comments', wikilinks: 'Wikilinks and embeds', links: 'Broken links and images', highlights: 'Highlights', callouts: 'Callouts',
+}
 
 async function sameFile(app: App, a: TFile, b: TFile): Promise<boolean> {
   if (a.stat.size !== b.stat.size) return false
@@ -176,14 +180,23 @@ export class FixContentModal extends Modal {
   }
 }
 
+/** Stops looking for something in every post. Its warning is the place where people know that they do not want it. */
+export function skipCheck(plugin: HugoWorkbenchPlugin, check: ContentCheck) {
+  plugin.settings.ignoredChecks = [...new Set([...plugin.settings.ignoredChecks, check])]
+  void plugin.saveSettings()
+  plugin.store.emit()
+  new Notice(`${CHECK_NAMES[check]} are no longer pointed out. You can undo this in the settings of Hugo Workbench.`)
+}
+
 /** One line per problem. Each opens the note at its place. */
-export function renderProblems(parent: HTMLElement, problems: ContentProblem[], open: (line: number) => void) {
+export function renderProblems(parent: HTMLElement, problems: ContentProblem[], open: (line: number) => void, skip?: (check: ContentCheck) => void) {
   const list = parent.createEl('ul', { cls: 'hwb-problems' })
-  for (const { level, line, snippet, message } of problems) {
+  for (const { check, level, line, snippet, message } of problems) {
     const item = list.createEl('li', { cls: `is-${level}` })
     item.createEl('button', { cls: 'hwb-text-button', text: `Line ${line}`, attr: { type: 'button', 'data-focus-key': `line|${line}|${snippet}` } })
       .addEventListener('click', () => open(line))
     item.createEl('code', { text: snippet })
+    if (skip) iconButton(item, 'bell-off', `Stop pointing out: ${CHECK_NAMES[check].toLowerCase()}`, () => skip(check)).addClass('hwb-skip')
     item.createDiv({ text: message })
   }
 }

@@ -1,5 +1,5 @@
-import { moment, setIcon } from 'obsidian'
-import type { Menu } from 'obsidian'
+import { AbstractInputSuggest, moment, setIcon } from 'obsidian'
+import type { App, Menu } from 'obsidian'
 import type { Moment } from 'moment'
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -26,6 +26,15 @@ export function iconButton(parent: HTMLElement, icon: string, label: string, onC
   return button
 }
 
+/** A normal button with an icon before its text. */
+export function labelButton(parent: HTMLElement, icon: string, text: string, onClick: (evt: MouseEvent) => void, cls = ''): HTMLButtonElement {
+  const button = parent.createEl('button', { cls: `hwb-label-button ${cls}`.trim(), attr: { type: 'button' } })
+  setIcon(button.createSpan({ cls: 'hwb-button-icon', attr: { 'aria-hidden': 'true' } }), icon)
+  button.createSpan({ text })
+  button.addEventListener('click', onClick)
+  return button
+}
+
 export function setButtonIcon(button: HTMLElement, icon: string, label: string) {
   if (button.getAttribute('aria-label') === label) return
   setIcon(button, icon)
@@ -37,7 +46,8 @@ export function keepFocus(container: HTMLElement, render: () => void) {
   const active = container.doc.activeElement
   const key = active && container.contains(active) ? active.getAttribute('data-focus-key') : null
   render()
-  if (key) container.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true })
+  // Focus in a window behind the settings window would take it away from the field that is being typed in there.
+  if (key && container.win === activeWindow) container.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true })
 }
 
 export function showMenu(menu: Menu, button: HTMLElement, evt: MouseEvent) {
@@ -62,4 +72,31 @@ export const formatDay = (date: string | undefined, pattern: string) => dateOf(d
 export function dateFormatter(): (pattern: string) => string {
   const now = dateOf()
   return (pattern) => now.format(pattern)
+}
+
+/** Offers paths while typing. With `list`, the field holds several, separated by commas. */
+export class PathSuggest extends AbstractInputSuggest<string> {
+  constructor(app: App, private readonly input: HTMLInputElement, private readonly paths: () => string[], private readonly list: boolean) { super(app, input) }
+
+  /** What was typed before the last comma, and after it. */
+  private split(): [before: string[], last: string] {
+    const parts = this.list ? this.input.value.split(',').map((part) => part.trim()) : [this.input.value.trim()]
+    return [parts.slice(0, -1).filter(Boolean), parts.at(-1) ?? '']
+  }
+
+  getSuggestions() {
+    const [before, last] = this.split()
+    const text = last.toLowerCase()
+    return this.paths().filter((path) => path && path !== '/' && path !== last && !before.includes(path) && path.toLowerCase().includes(text)).sort((a, b) => a.localeCompare(b))
+  }
+
+  renderSuggestion(path: string, el: HTMLElement) { el.setText(path) }
+
+  selectSuggestion(path: string) {
+    const [before] = this.split()
+    this.setValue([...before, path].join(', '))
+    // Saves it the same way as typing does.
+    this.input.trigger('input')
+    this.close()
+  }
 }

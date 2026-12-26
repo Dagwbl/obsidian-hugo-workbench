@@ -168,6 +168,13 @@ export default class HugoWorkbenchPlugin extends Plugin {
     await this.server.start()
   }
 
+  openSettings() {
+    // Not in Obsidian's types, though every version has it.
+    const { setting } = this.app as unknown as { setting: { open: () => void; openTabById: (id: string) => void } }
+    setting.open()
+    setting.openTabById(this.manifest.id)
+  }
+
   openHome() { return this.openTab(HOME_VIEW) }
 
   /** With a filter, shows only that. */

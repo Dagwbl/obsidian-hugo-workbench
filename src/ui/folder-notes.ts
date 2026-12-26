@@ -151,6 +151,7 @@ export class FolderNotes extends Component {
       explorer.removeEventListener('click', onClick, true)
       explorer.removeEventListener('auxclick', onClick, true)
       for (const name of [HAS_NOTE, HIDDEN, ACTIVE]) explorer.findAll(`.${name}`).forEach((el) => el.removeClass(name))
+      explorer.findAll('[data-hwb-style]').forEach((el) => { delete el.dataset.hwbStyle })
     })
     this.mark(explorer)
   }
@@ -168,6 +169,8 @@ export class FolderNotes extends Component {
     for (const row of explorer.findAll('.nav-folder-title[data-path]')) {
       const note = noteOf(app.vault.getFolderByPath(row.dataset.path ?? ''))
       row.toggleClass(HAS_NOTE, !!note)
+      if (note) row.dataset.hwbStyle = settings.folderNoteStyle
+      else delete row.dataset.hwbStyle
       row.toggleClass(ACTIVE, !!note && settings.hideFolderNotes && note === active)
     }
     const hidden = new Map<TFolder, Set<TFile | null>>()

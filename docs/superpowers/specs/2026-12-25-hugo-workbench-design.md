@@ -29,7 +29,7 @@ Desktop only. TypeScript, Obsidian DOM API, no UI framework. MIT with Front Matt
 - Required fields default to title and date. Description is a warning.
 
 ## Added after v1
-- **Main sections.** The dashboard opens on Hugo's `mainSections`, and only expects translations there (setting: Translated folders). Diaries and the like stay one filter away. The folder list stops at two levels.
+- **Main sections.** The dashboard opens on Hugo's `mainSections`, and only expects translations there (`translatedFolders`). Diaries and the like stay one filter away. The folder list stops at two levels.
 - **Publishing.** Shows all changes, test-builds, commits only what is ticked, merges new remote commits, pushes. Drafts and non-content files start unticked: a pushed draft is readable in a public repository. A conflicting merge is undone; the commit stays. No force push, no branch or remote setup.
 
 - **Any vault layout.** The site can be the vault, around it or inside it. Pages use vault paths everywhere; Hugo and Git get site paths, translated at the edges.
@@ -42,6 +42,10 @@ Desktop only. TypeScript, Obsidian DOM API, no UI framework. MIT with Front Matt
 - **Obsidian syntax.** Reported, not blocked, because themes and scripts can handle more than we can see. Notes are the site's source, so nothing is converted without being shown first, and never while publishing. Images are copied, not moved: other notes may use them. A link becomes `[b](b.md)` where Hugo resolves it, because that also works in Obsidian, and `relref` elsewhere.
 - **Scheduled and expired.** Taken from `hugo list all`, which knows the site's timezone and date settings; the front matter fills in until it answers.
 - **Hugo path.** Stored per computer. The old shared value is taken over only where it works, and stays in the file for other computers.
+
+- **Settings.** The first page answers "does it work?" and holds what people come back for. A setting has to be a real choice: what the plugin can find out or decide itself has no field. Site folder and Hugo path appear when they are needed, and a check is turned off at its warning. Rare settings live in `data.json`, and are listed with a reset button once they differ from the default, so nothing changed is hidden. What depends on a switch is hidden while it is off. A value that cannot be used is never saved, and the field says why. Obsidian 1.13 and later draw the pages; older versions get the same ones from us.
+- **Dashboard filters.** Status is always in view, with counts, because it is the question asked most. The others are behind one button that shows how many are on, and open by themselves when one is.
+- **Post details.** What needs a look comes first; checks that passed take one line.
 
 ## Not yet
 Media library, tag cleanup, shortcode inserter. **Never:** AI features, other site generators.
