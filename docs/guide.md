@@ -54,8 +54,10 @@ Turn on **Open folder notes** in the settings, and a click on a folder in Obsidi
 - Folders with a note are underlined. The note itself is left out of the list, unless you turn off **Hide folder notes**. Other languages stay listed.
 - A click also unfolds a closed folder. To fold it, click the arrow.
 - Ctrl-click (Cmd on a Mac) or middle-click opens the note in a new tab.
-- Right-click a folder without a note and choose **Create folder note**.
-- Outside your content folder, the note is renamed along with its folder.
+- A folder in the path above a note opens its note too.
+- The tab of a folder note shows the name of the folder, as every index file has the same name.
+- To give a folder a note, Ctrl-click it (Cmd on a Mac), or right-click it and choose **Create folder note**.
+- Outside your content folder, the note and its folder are renamed together, whichever one you rename.
 - The command **Open note of this folder** goes from a note to the note of its folder, and from there to the folder above.
 
 ## Publishing

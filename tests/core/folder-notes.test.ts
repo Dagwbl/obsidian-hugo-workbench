@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { folderNote, renamedNote } from '../../src/core/folder-notes'
+import { folderNote, renamedFolder, renamedNote } from '../../src/core/folder-notes'
 import type { HugoSite } from '../../src/types'
 
 const lang = (key: string, weight: number, contentDir = 'content') => ({ key, label: key, weight, contentDir })
@@ -53,5 +53,21 @@ describe('renamedNote', () => {
   it('leaves moved folders and the site alone', () => {
     expect(renamedNote('Notes/Ideas', 'Old/Ideas', site)).toBeNull()
     expect(renamedNote('content/a', 'content/b', site)).toBeNull()
+  })
+})
+
+describe('renamedFolder', () => {
+  it('follows a note that was named like its folder', () => {
+    expect(renamedFolder('Notes/Ideas/Ideas.md', 'Notes/Ideas/Plans.md', site)).toEqual({ from: 'Notes/Ideas', to: 'Notes/Plans' })
+    expect(renamedFolder('Ideas/Ideas.md', 'Ideas/Plans.md', site)).toEqual({ from: 'Ideas', to: 'Plans' })
+  })
+
+  it('leaves other notes, moved notes and the site alone', () => {
+    expect(renamedFolder('Notes/Ideas/a.md', 'Notes/Ideas/b.md', site)).toBeNull()
+    expect(renamedFolder('Notes/Ideas/Ideas.md', 'Notes/Plans.md', site)).toBeNull()
+    expect(renamedFolder('Notes/Plans/Ideas.md', 'Notes/Plans/Plans.md', site)).toBeNull()
+    expect(renamedFolder('Notes/Ideas/Ideas.md', 'Notes/Ideas/Plans.canvas', site)).toBeNull()
+    expect(renamedFolder('content/a/a.md', 'content/a/b.md', site)).toBeNull()
+    expect(renamedFolder('a.md', 'b.md', site)).toBeNull()
   })
 })
