@@ -25,6 +25,10 @@ export interface WorkbenchSettings {
   filter: PageFilter
   postTypes: PostType[]
   homeAtStartup: boolean
+  /** Clicking a folder in the file explorer opens its note. */
+  folderNotes: boolean
+  /** Only while folderNotes is on. */
+  hideFolderNotes: boolean
   /** Folders shown open in the collection list. Null until one is opened or closed: the main sections. */
   openCollections: string[] | null
   /** Last settings read from Hugo, so languages are still known when Hugo is not available. */
@@ -57,6 +61,8 @@ const DEFAULTS: WorkbenchSettings = {
   filter: EMPTY_FILTER,
   postTypes: [],
   homeAtStartup: false,
+  folderNotes: false,
+  hideFolderNotes: true,
   openCollections: null,
   lastSite: null,
 }
@@ -93,18 +99,14 @@ export class WorkbenchSettingTab extends PluginSettingTab {
         settings.translatedFolders = value.split(',').map(cleanDir).filter(Boolean)
         this.checksChanged()
       }, main?.join(', ') ?? '*'),
+      this.toggle('Open home at startup', 'Show the Hugo home page when this vault opens.', 'homeAtStartup'),
       {
-        name: 'Open home at startup',
-        desc: 'Show the Hugo home page when this vault opens.',
-        render: (setting) => {
-          setting.addToggle((toggle) => {
-            toggle.toggleEl.setAttribute('aria-label', 'Open home at startup')
-            toggle.setValue(settings.homeAtStartup).onChange((value) => {
-              settings.homeAtStartup = value
-              void this.plugin.saveSettings()
-            })
-          })
-        },
+        type: 'group',
+        heading: 'Folder notes',
+        items: [
+          this.toggle('Open folder notes', 'Click a folder in the file explorer to open its index.md or _index.md, or outside your site the note named like the folder. Turn off other folder note plugins first.', 'folderNotes', () => this.plugin.folderNotes.refresh()),
+          this.toggle('Hide folder notes', 'Leave the note out of the file explorer when its folder opens it.', 'hideFolderNotes', () => this.plugin.folderNotes.refresh()),
+        ],
       },
       {
         type: 'group',
@@ -170,6 +172,24 @@ export class WorkbenchSettingTab extends PluginSettingTab {
         setting.addText((text) => {
           text.inputEl.setAttribute('aria-label', name)
           text.setPlaceholder(placeholder).setValue(value()).onChange(change)
+        })
+      },
+    }
+  }
+
+  private toggle(name: string, desc: string, key: 'homeAtStartup' | 'folderNotes' | 'hideFolderNotes', changed?: () => void): SettingDefinitionRender {
+    const { settings } = this.plugin
+    return {
+      name,
+      desc,
+      render: (setting) => {
+        setting.addToggle((toggle) => {
+          toggle.toggleEl.setAttribute('aria-label', name)
+          toggle.setValue(settings[key]).onChange((value) => {
+            settings[key] = value
+            void this.plugin.saveSettings()
+            changed?.()
+          })
         })
       },
     }

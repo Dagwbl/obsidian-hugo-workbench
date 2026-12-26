@@ -3,6 +3,7 @@ import { findHugo } from './hugo/cli'
 import type { PageEntry, PageFilter } from './types'
 import { FixContentModal } from './ui/content'
 import { DASHBOARD_VIEW, DashboardView } from './ui/dashboard'
+import { FolderNotes } from './ui/folder-notes'
 import { giveFolder, MovePostModal } from './ui/move'
 import { NewCollectionModal } from './ui/new-collection'
 import { NewPostModal } from './ui/new-post'
@@ -23,6 +24,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
   declare settings: WorkbenchSettings
   store!: PageStore
   server!: ServerHost
+  folderNotes!: FolderNotes
   /** One publish at a time, even when its window is closed. */
   publishing = false
   private settingTab!: WorkbenchSettingTab
@@ -31,6 +33,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.settings = mergeSettings(await this.loadData() as Partial<WorkbenchSettings> | null)
     this.store = this.addChild(new PageStore(this))
     this.server = new ServerHost(this)
+    this.folderNotes = this.addChild(new FolderNotes(this))
     this.register(() => this.server.close())
     this.registerEvent(this.app.workspace.on('quit', () => this.server.kill()))
     // Obsidian does not promise the quit event, for example when the window reloads.
@@ -58,9 +61,20 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.addCommand({ id: 'toggle-server', name: 'Start or stop server', callback: () => void this.server.toggle() })
     this.addCommand({ id: 'refresh', name: 'Refresh pages', callback: () => void this.store.reload() })
 
+    this.addCommand({
+      id: 'open-folder-note', name: 'Open note of this folder',
+      checkCallback: (checking) => {
+        const file = this.settings.folderNotes ? this.app.workspace.getActiveFile() : null
+        const note = file && this.folderNotes.noteAbove(file)
+        if (note && !checking) void this.app.workspace.getLeaf().openFile(note)
+        return !!note
+      },
+    })
+
     this.registerPostTypes()
     this.app.workspace.onLayoutReady(() => {
       this.store.start()
+      this.folderNotes.start()
       if (this.settings.homeAtStartup) void this.openHome()
     })
   }

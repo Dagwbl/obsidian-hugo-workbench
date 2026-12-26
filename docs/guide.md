@@ -42,6 +42,24 @@ A warning sign marks a folder that Hugo gives no page, although its neighbours h
 
 **Moving a post** takes its translations and its files along. The old address is added to the post's `aliases`, which is how Hugo makes redirects. This uses the addresses Hugo reports before and after the move, so it works with any `permalinks` setting. If another page points to the old file with a `ref` shortcode and the site stops building, you are told at once. Moving a file in Obsidian's own file list does not add a redirect.
 
+## Folder notes
+
+Turn on **Open folder notes** in the settings, and a click on a folder in Obsidian's file explorer opens the note of that folder. This replaces a separate folder note plugin, so turn that one off first: with both on, they compete for the same click.
+
+| Where | The folder's note |
+|---|---|
+| In your content folder | `index.md` or `_index.md`, in the default language if there is one |
+| Anywhere else in the vault | The note named like the folder, such as `Ideas/Ideas.md` |
+
+- Folders with a note are underlined. The note itself is left out of the list, unless you turn off **Hide folder notes**. Other languages stay listed.
+- A click also unfolds a closed folder. To fold it, click the arrow.
+- Ctrl-click (Cmd on a Mac) or middle-click opens the note in a new tab.
+- A folder in the path above a note opens its note too.
+- The tab of a folder note shows the name of the folder, as every index file has the same name.
+- To give a folder a note, Ctrl-click it (Cmd on a Mac), or right-click it and choose **Create folder note**.
+- Outside your content folder, the note and its folder are renamed together, whichever one you rename.
+- The command **Open note of this folder** goes from a note to the note of its folder, and from there to the folder above.
+
 ## What looks different on your site
 
 Obsidian has syntax that Hugo does not know. Hugo builds such a post without an error, so the plugin looks for it. You see what it finds in the post details under **Different on your site**, and in the publish window. It warns, but never stops you.
@@ -81,6 +99,8 @@ If the remote changed the same lines as you, the merge is undone and your commit
 | Server arguments | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
 | Translated folders | Your `mainSections` | Where the dashboard points out missing translations. `*` means everywhere. |
 | Open home at startup | Off | Shows the home page when the vault opens. |
+| Open folder notes | Off | See [above](#folder-notes). |
+| Hide folder notes | On | Only when folder notes are on. |
 | Post types | None | See [above](#home-page-and-post-types). |
 | Required fields | `title, date` | A missing one is shown as a problem. |
 | Longest title | 60 | Chinese, Japanese and Korean characters count as two. |

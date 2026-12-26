@@ -229,6 +229,11 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 .hwb-wide-input { width: 340px; max-width: 100%; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); }
 textarea.hwb-entry { width: 100%; resize: vertical; }
 
+/* Folder notes, in Obsidian's file explorer */
+.hwb-has-folder-note .nav-folder-title-content { text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
+.nav-file-title.hwb-hidden-folder-note { display: none; }
+.nav-folder-title.hwb-active-folder-note { background-color: var(--nav-item-background-active); color: var(--nav-item-color-active); }
+
 @container (max-width: 640px) {
   .hwb-home-lists { grid-template-columns: 1fr; }
 }
