@@ -1,7 +1,8 @@
-import { Plugin } from 'obsidian'
+import { FileSystemAdapter, Plugin } from 'obsidian'
 import { DASHBOARD_VIEW, DashboardView } from './ui/dashboard'
 import { NewPostModal } from './ui/new-post'
 import { PREVIEW_VIEW, PreviewView } from './ui/preview'
+import { PublishModal } from './ui/publish'
 import { ServerHost } from './ui/server-host'
 import { mergeSettings, WorkbenchSettingTab } from './ui/settings'
 import type { WorkbenchSettings } from './ui/settings'
@@ -12,6 +13,8 @@ export default class HugoWorkbenchPlugin extends Plugin {
   declare settings: WorkbenchSettings
   store!: PageStore
   server!: ServerHost
+  /** One publish at a time, even when its window is closed. */
+  publishing = false
 
   async onload() {
     this.settings = mergeSettings(await this.loadData() as Partial<WorkbenchSettings> | null)
@@ -32,10 +35,17 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.addCommand({ id: 'open-post-details', name: 'Open post details', callback: () => void this.openSidebar() })
     this.addCommand({ id: 'new-post', name: 'New post', callback: () => new NewPostModal(this).open() })
     this.addCommand({ id: 'open-preview', name: 'Open preview', callback: () => void this.openPreview() })
+    this.addCommand({ id: 'publish', name: 'Publish changes', callback: () => new PublishModal(this).open() })
     this.addCommand({ id: 'toggle-server', name: 'Start or stop server', callback: () => void this.server.toggle() })
     this.addCommand({ id: 'refresh', name: 'Refresh pages', callback: () => void this.store.reload() })
 
     this.app.workspace.onLayoutReady(() => this.store.start())
+  }
+
+  get siteRoot(): string {
+    const { adapter } = this.app.vault
+    if (!(adapter instanceof FileSystemAdapter)) throw new Error('This vault is not a folder on this computer.')
+    return adapter.getBasePath()
   }
 
   saveSettings() { return this.saveData(this.settings) }

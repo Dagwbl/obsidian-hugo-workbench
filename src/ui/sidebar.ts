@@ -6,6 +6,7 @@ import type HugoWorkbenchPlugin from '../main'
 import type { CheckResult, PageEntry, ParsedFrontMatter } from '../types'
 import { editValue } from './actions'
 import { renderLanguageChips } from './chips'
+import { PublishModal } from './publish'
 import { iconButton, isWebUrl, keepFocus, messageOf } from './util'
 
 export const SIDEBAR_VIEW = 'hugo-workbench-post'
@@ -203,7 +204,10 @@ export class SidebarView extends ItemView {
         text: store.updating ? 'Asking Hugo for the address…' : store.problem ?? (store.cli ? 'Hugo gives this page no address.' : 'Looking for Hugo…'),
       })
     }
-    section.createEl('button', { text: 'Preview', attr: { type: 'button', 'data-focus-key': 'preview' } })
+    const buttons = section.createDiv({ cls: 'hwb-buttons' })
+    buttons.createEl('button', { text: 'Publish…', attr: { type: 'button', 'data-focus-key': 'publish' } })
+      .addEventListener('click', () => new PublishModal(this.plugin, page.path).open())
+    buttons.createEl('button', { text: 'Preview', attr: { type: 'button', 'data-focus-key': 'preview' } })
       .addEventListener('click', () => void this.plugin.openPreview(page.path))
   }
 

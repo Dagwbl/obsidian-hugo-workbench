@@ -6,6 +6,7 @@ import type { PageEntry, PageFilter } from '../types'
 import { openPage } from './actions'
 import { renderLanguageChips } from './chips'
 import { NewPostModal } from './new-post'
+import { PublishModal } from './publish'
 import { EMPTY_FILTER } from './settings'
 import { iconButton, keepFocus, withAncestors } from './util'
 
@@ -100,6 +101,8 @@ export class DashboardView extends ItemView {
     this.clearButton.addEventListener('click', () => this.clearFilters())
     const actions = summary.createDiv({ cls: 'hwb-actions' })
     iconButton(actions, 'refresh-cw', 'Refresh pages', () => void store.reload())
+    actions.createEl('button', { text: 'Publish…', attr: { type: 'button' } })
+      .addEventListener('click', () => new PublishModal(this.plugin).open())
     actions.createEl('button', { text: 'New post', cls: 'mod-cta', attr: { type: 'button' } })
       .addEventListener('click', () => new NewPostModal(this.plugin, { folder: this.filter.folder === MAIN_SECTIONS ? '' : this.filter.folder, language: this.filter.language }).open())
   }
@@ -107,7 +110,7 @@ export class DashboardView extends ItemView {
   private folderOptions(): Option[] {
     const { all, site } = this.plugin.store
     const everything: Option[] = site.mainSections
-      ? [[MAIN_SECTIONS, `Main sections (${site.mainSections.join(', ')})`], ['', 'All folders']]
+      ? [[MAIN_SECTIONS, `Main: ${site.mainSections.join(', ')}`], ['', 'All folders']]
       : [[this.filter.folder && MAIN_SECTIONS, 'All folders']]
     // Deeper folders, such as one per month, would bury the rest. Search still finds them by path.
     return [...everything, ...unique(all.flatMap((p) => withAncestors(p.folder).slice(0, 2)))]

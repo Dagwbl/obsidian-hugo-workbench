@@ -1,0 +1,269 @@
+import { MarkdownView, Modal, Notice, Setting } from 'obsidian'
+import { defaultMessage, isMedia, mentions, summarize, toPublishPage } from '../core/publish'
+import type { PublishPage } from '../core/publish'
+import type HugoWorkbenchPlugin from '../main'
+import { Git, NotPushedError } from '../publish/git'
+import type { Change, PublishStep, RepoStatus } from '../publish/git'
+import { editValue } from './actions'
+import { messageOf } from './util'
+
+const STEPS: Record<PublishStep, string> = { commit: 'Committing…', sync: 'Checking the remote for new commits…', push: 'Pushing…' }
+const KINDS: Record<Change['kind'], string> = { new: 'New', changed: 'Changed', deleted: 'Deleted' }
+
+interface Loaded { git: Git; status: RepoStatus; pages: PublishPage[]; media: Change[]; other: Change[] }
+
+/** Shows everything that would go online, then commits and pushes what is ticked. */
+export class PublishModal extends Modal {
+  private loaded: Loaded | null = null
+  /** Null until the first load decides what is ticked. */
+  private chosen: Set<string> | null = null
+  private message: string | null = null
+  /** Set once Hugo has failed to build, so that a second press is a deliberate choice. */
+  private ignoreBuild = false
+  private closed = false
+  private summaryEl: HTMLElement | null = null
+  private messageInput: HTMLInputElement | null = null
+  private button: HTMLButtonElement | null = null
+  private errorEl: HTMLElement | null = null
+
+  constructor(private readonly plugin: HugoWorkbenchPlugin, private readonly only?: string) { super(plugin.app) }
+
+  onOpen() {
+    this.modalEl.addClass('hwb-publish')
+    this.setTitle('Publish')
+    if (this.plugin.publishing) this.say('Publishing is still under way. Try again in a moment.')
+    else void this.load()
+  }
+
+  onClose() {
+    this.closed = true
+    this.contentEl.empty()
+  }
+
+  private say(text: string) {
+    this.contentEl.empty()
+    this.contentEl.createDiv({ cls: 'hwb-empty', text, attr: { role: 'status' } })
+  }
+
+  private async load() {
+    this.say('Looking for changes…')
+    try {
+      const { vault, workspace } = this.app
+      for (const leaf of workspace.getLeavesOfType('markdown')) if (leaf.view instanceof MarkdownView) await leaf.view.save()
+      const { store } = this.plugin
+      const git = await Git.open(this.plugin.siteRoot)
+      const status = await git.status()
+      const pages: PublishPage[] = [], media: Change[] = [], other: Change[] = []
+      const texts = new Map<string, string>()
+      for (const change of status.changes) {
+        if (store.isContent(change.path)) {
+          const text = change.kind === 'deleted' ? '' : await vault.adapter.read(change.path)
+          texts.set(change.path, text)
+          pages.push(toPublishPage(change.kind, store.build(change.path, text)))
+        } else (isMedia(change.path, store.contentDirs) ? media : other).push(change)
+      }
+      if (this.closed) return
+      this.loaded = { git, status, pages, media, other }
+      this.chosen ??= this.firstChoice(texts)
+      this.render()
+    } catch (e) {
+      if (!this.closed) this.say(messageOf(e))
+    }
+  }
+
+  /** From a page: that page and the images it uses. Otherwise all but drafts and files that are not content. */
+  private firstChoice(texts: Map<string, string>): Set<string> {
+    const { pages, media } = this.loaded!
+    if (this.only === undefined) return new Set([...pages.filter((p) => !p.draft), ...media].map((c) => c.path))
+    const text = texts.get(this.only)
+    if (text === undefined) return new Set()
+    return new Set([this.only, ...media.filter((c) => c.kind !== 'deleted' && mentions(text, c.path)).map((c) => c.path)])
+  }
+
+  private render() {
+    const { contentEl } = this
+    const { status, pages, media, other } = this.loaded!
+    contentEl.empty()
+    if (!status.changes.length && !status.unpushed.length) {
+      this.say(`Everything is already on ${status.upstream}.`)
+      return
+    }
+    if (status.unpushed.length) {
+      const n = status.unpushed.length
+      const earlier = contentEl.createEl('details', { cls: 'hwb-publish-earlier' })
+      earlier.createEl('summary', { text: n === 1 ? '1 earlier commit will be pushed too' : `${n} earlier commits will be pushed too` })
+      const list = earlier.createEl('ul')
+      for (const subject of status.unpushed) list.createEl('li', { text: subject })
+    }
+    if (this.only !== undefined && !status.changes.some((c) => c.path === this.only)) {
+      contentEl.createEl('p', { cls: 'hwb-hint', text: 'This page has no changes to publish.' })
+    }
+    const list = contentEl.createDiv({ cls: 'hwb-publish-list' })
+    this.group(list, 'Pages', pages.map((p) => ({ ...p, label: p.title })))
+    this.group(list, 'Images and other content files', media)
+    this.group(list, 'Everything else', other)
+
+    new Setting(contentEl).setName('Commit message').addText((text) => {
+      this.messageInput = text.inputEl
+      text.inputEl.setAttribute('aria-label', 'Commit message')
+      text.onChange((value) => {
+        this.message = value.trim() ? value : null
+        this.changed(false)
+      })
+    })
+    this.errorEl = contentEl.createEl('pre', { cls: 'hwb-publish-error', attr: { role: 'alert', tabindex: '0' } })
+    this.errorEl.hide()
+    const footer = contentEl.createDiv({ cls: 'modal-button-container' })
+    this.summaryEl = footer.createSpan({ cls: 'hwb-publish-summary', attr: { 'aria-live': 'polite' } })
+    this.button = footer.createEl('button', { cls: 'mod-cta', attr: { type: 'button' } })
+    this.button.addEventListener('click', () => void this.publish())
+    footer.createEl('button', { text: 'Cancel', attr: { type: 'button' } }).addEventListener('click', () => this.close())
+    this.changed()
+  }
+
+  private group(parent: HTMLElement, name: string, items: (Change & { label?: string; draft?: boolean })[]) {
+    if (!items.length) return
+    const chosen = this.chosen!
+    const section = parent.createEl('fieldset', { cls: 'hwb-publish-group' })
+    const legend = section.createEl('legend').createEl('label')
+    const all = legend.createEl('input', { type: 'checkbox' })
+    legend.createSpan({ text: `${name} (${items.length})` })
+    const boxes: HTMLInputElement[] = []
+    const sync = () => {
+      const ticked = items.filter((item) => chosen.has(item.path)).length
+      all.checked = ticked === items.length
+      all.indeterminate = ticked > 0 && ticked < items.length
+    }
+    all.addEventListener('change', () => {
+      items.forEach((item, i) => {
+        if (all.checked) chosen.add(item.path)
+        else chosen.delete(item.path)
+        boxes[i]!.checked = all.checked
+      })
+      sync()
+      this.changed()
+    })
+    for (const { path, kind, label, draft } of items) {
+      const row = section.createDiv({ cls: 'hwb-publish-row' })
+      const main = row.createEl('label')
+      const box = main.createEl('input', { type: 'checkbox' })
+      box.checked = chosen.has(path)
+      boxes.push(box)
+      box.addEventListener('change', () => {
+        if (box.checked) chosen.add(path)
+        else chosen.delete(path)
+        sync()
+        this.changed()
+      })
+      const text = main.createDiv({ cls: 'hwb-publish-name' })
+      text.createDiv({ text: label ?? path })
+      if (label !== undefined) text.createDiv({ cls: 'hwb-post-path', text: path })
+      if (draft) {
+        row.createEl('button', { text: 'Mark as ready', attr: { type: 'button', 'aria-label': `Mark ${label} as ready: turns draft off` } })
+          .addEventListener('click', () => void this.markReady(path))
+        row.createSpan({ cls: 'hwb-badge', text: 'Draft' })
+      }
+      row.createSpan({ cls: `hwb-badge is-${kind}`, text: KINDS[kind] })
+    }
+    sync()
+  }
+
+  private async markReady(path: string) {
+    if (!await editValue(this.app, path, 'draft', false)) return
+    this.chosen?.add(path)
+    await this.load()
+  }
+
+  private tickedItems() {
+    const { pages, media, other } = this.loaded!
+    const ticked = <T extends { path: string }>(items: T[]) => items.filter((item) => this.chosen!.has(item.path))
+    return { pages: ticked(pages), files: [...ticked(media), ...ticked(other)] }
+  }
+
+  private changed(resetMessage = true) {
+    const { status } = this.loaded!
+    const { pages, files } = this.tickedItems()
+    const count = pages.length + files.length
+    const fallback = count ? defaultMessage(pages, files.length) : ''
+    if (this.messageInput) {
+      this.messageInput.placeholder = fallback
+      this.messageInput.disabled = !count
+      if (resetMessage) this.messageInput.value = this.message ?? ''
+    }
+    this.summaryEl?.setText(summarize(pages, files.length) || (status.unpushed.length ? 'Only the earlier commits' : 'Nothing is ticked'))
+    if (this.button) {
+      this.button.disabled = this.plugin.publishing || (!count && !status.unpushed.length)
+      this.button.setText(this.ignoreBuild ? 'Publish anyway' : `Publish to ${status.upstream}`)
+    }
+  }
+
+  private fail(text: string) {
+    if (this.closed) {
+      new Notice(text, 10000)
+      return
+    }
+    this.errorEl?.setText(text)
+    this.errorEl?.show()
+  }
+
+  private async publish() {
+    const { plugin } = this
+    const { git, status } = this.loaded!
+    if (plugin.publishing) return
+    const { pages, files } = this.tickedItems()
+    const paths = [...pages, ...files].map((c) => c.path)
+    const message = this.message?.trim() || defaultMessage(pages, files.length)
+    const progress = (text: string) => this.button?.setText(text)
+    plugin.publishing = true
+    this.contentEl.toggleClass('is-busy', true)
+    this.contentEl.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button').forEach((el) => { el.disabled = true })
+    this.errorEl?.hide()
+    try {
+      if (!this.ignoreBuild && plugin.store.cli) {
+        progress('Building the site…')
+        try { await plugin.store.cli.check() } catch (e) {
+          this.ignoreBuild = true
+          plugin.publishing = false
+          if (!this.closed) this.render()
+          this.fail(`Nothing was published, because Hugo could not build the site.\n\n${messageOf(e)}`)
+          return
+        }
+        // Closing the window during the build is a change of mind.
+        if (this.closed) return
+      }
+      await git.publish(paths, message, (step) => progress(STEPS[step]))
+      if (this.closed) new Notice(`Pushed to ${status.upstream}.`)
+      else this.renderDone(pages)
+    } catch (e) {
+      const committed = e instanceof NotPushedError
+      const text = committed ? `Not online yet. Your changes are committed on this computer, but could not be pushed.\n\n${messageOf(e)}` : `Nothing was published.\n\n${messageOf(e)}`
+      plugin.publishing = false
+      if (!this.closed) await this.load()
+      this.fail(text)
+    } finally {
+      plugin.publishing = false
+      this.contentEl.toggleClass('is-busy', false)
+    }
+  }
+
+  private renderDone(pages: PublishPage[]) {
+    const { contentEl } = this
+    const { status } = this.loaded!
+    contentEl.empty()
+    contentEl.createEl('p', { text: `Pushed to ${status.upstream}. ${status.buildsUrl ? 'Your site changes once GitHub has finished building it, if it builds from this branch.' : 'Your site changes once your host has built it.'}`, attr: { role: 'status' } })
+    const links = pages.flatMap((p) => {
+      const url = p.draft || p.kind === 'deleted' ? null : this.plugin.store.get(p.path)?.permalink
+      return url ? [{ url, title: p.title }] : []
+    })
+    if (links.length) {
+      const list = contentEl.createEl('ul', { cls: 'hwb-publish-links' })
+      for (const { url, title } of links) list.createEl('li').createEl('a', { text: title, href: url })
+    }
+    const footer = contentEl.createDiv({ cls: 'modal-button-container' })
+    const { buildsUrl } = status
+    if (buildsUrl) footer.createEl('button', { text: 'See the build', attr: { type: 'button' } }).addEventListener('click', () => window.open(buildsUrl))
+    const done = footer.createEl('button', { text: 'Done', cls: 'mod-cta', attr: { type: 'button' } })
+    done.addEventListener('click', () => this.close())
+    done.focus()
+  }
+}

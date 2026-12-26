@@ -8,10 +8,11 @@ An Obsidian plugin for writing a [Hugo](https://gohugo.io) site. The vault folde
 - **Post details.** A sidebar for the open page: draft switch, slug, address, translations, and checks for required fields and for title and description length. An edit changes that one value and leaves the rest of the front matter as you wrote it.
 - **New post.** Pick a folder, language and title. The plugin runs `hugo new content`, so your archetypes apply.
 - **Preview.** Runs the Hugo server and shows the current page beside the editor, with build errors.
+- **Publish.** Lists every change since the last commit, with new pages, drafts and other files marked. It test-builds the site, commits what you tick, brings in new commits from the remote and pushes the current branch. Your host, such as GitHub Pages, does the rest. Drafts start unticked.
 
 Open these from the command palette. The ribbon icon opens the dashboard.
 
-Page addresses and languages come from Hugo. Without Hugo you can still browse and edit pages, but there are no addresses, new posts or preview.
+Page addresses and languages come from Hugo. Without Hugo you can still browse and edit pages, but there are no addresses, new posts or preview, and publishing skips the test build.
 
 ## Install from source
 
@@ -42,6 +43,8 @@ Copy `main.js`, `manifest.json` and `styles.css` to `.obsidian/plugins/hugo-work
 - Preview does not properly support sites with a separate domain for each language.
 - If Obsidian crashes or is force-quit while the preview is running, the Hugo server keeps running until you stop it.
 - Translations are matched by filename or language folder. Hugo's `translationKey` field is not read.
+- Publishing needs Git, a branch that is already connected to a remote, and a login that works without a prompt. If the remote changed the same lines, you have to merge with Git yourself.
+- A pushed draft is not on your site, but anyone who can see the repository can read it.
 - Windows is untested.
 
 ## Credits

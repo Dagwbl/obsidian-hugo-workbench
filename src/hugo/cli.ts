@@ -41,15 +41,19 @@ async function isExecutable(path: string): Promise<boolean> {
 export async function findHugo(configured: string): Promise<string | null> {
   const wanted = configured.trim().replace(/^~(?=[\\/])/, () => homedir())
   if (wanted) return await isExecutable(wanted) ? wanted : null
+  return findProgram('hugo')
+}
+
+export async function findProgram(name: string): Promise<string | null> {
   for (const dir of [...pathDirs(), ...installDirs()]) {
-    const path = join(dir, WINDOWS ? 'hugo.exe' : 'hugo')
+    const path = join(dir, WINDOWS ? `${name}.exe` : name)
     if (await isExecutable(path)) return path
   }
   return null
 }
 
-/** Environment for Hugo, which itself looks for sass, git and go on PATH. */
-export function hugoEnv(binary: string): NodeJS.ProcessEnv {
+/** Environment for Hugo and Git, which look for sass, go or credential helpers on PATH. */
+export function toolEnv(binary: string): NodeJS.ProcessEnv {
   const dirs = [...pathDirs(), dirname(binary), ...installDirs()]
   return { ...process.env, PATH: [...new Set(dirs)].join(delimiter) }
 }
@@ -87,6 +91,11 @@ export class HugoCli {
     return parseHugoList(await this.run(['list', 'all']))
   }
 
+  /** Builds the site as it would be published, without writing it anywhere. Rejects with Hugo's errors. */
+  async check(): Promise<void> {
+    await this.run(['--renderToMemory'])
+  }
+
   /** `path` is vault-relative and includes the content dir. Rejects with Hugo's own message; never overwrites. */
   async newContent(path: string): Promise<void> {
     const { languages } = await this.site()
@@ -110,7 +119,7 @@ export class HugoCli {
   private run(args: string[]): Promise<string> {
     return new Promise((resolve, reject) => {
       const options = {
-        cwd: this.siteRoot, env: hugoEnv(this.binary), encoding: 'utf8', maxBuffer: Infinity, windowsHide: true,
+        cwd: this.siteRoot, env: toolEnv(this.binary), encoding: 'utf8', maxBuffer: Infinity, windowsHide: true,
       } as const
       execFile(this.binary, args, options, (error, stdout, stderr) => {
         if (error) reject(new Error(hugoErrors(stderr) || stderr.trim() || error.message))

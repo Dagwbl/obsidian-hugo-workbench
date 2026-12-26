@@ -131,3 +131,12 @@ describe('new content on a site with problems', () => {
     await expect(readFile(join(root, path))).rejects.toThrow(/ENOENT/)
   })
 })
+
+it('test-builds without writing anything, and reports what would break the published site', async () => {
+  const root = await tempDir(SITE)
+  const cli = new HugoCli(binary, root)
+  await cli.check()
+  await expect(readFile(join(root, 'public/index.html'))).rejects.toThrow(/ENOENT/)
+  await write(join(root, 'content/posts/bad.md'), 'text {{< nosuch >}}')
+  await expect(cli.check()).rejects.toThrow(/nosuch/)
+})

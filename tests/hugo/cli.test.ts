@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { findHugo, hugoEnv, hugoErrors, parseHugoConfig, parseHugoList, previewUrl } from '../../src/hugo/cli'
+import { findHugo, toolEnv, hugoErrors, parseHugoConfig, parseHugoList, previewUrl } from '../../src/hugo/cli'
 import { tempDir, write } from './helpers'
 
 const HEADER = 'path,slug,title,date,expiryDate,publishDate,draft,permalink,kind,section'
@@ -148,9 +148,9 @@ describe('findHugo', () => {
   })
 })
 
-it('hugoEnv lets Hugo find sass, git and go when PATH is bare', () => {
+it('toolEnv lets Hugo find sass, git and go when PATH is bare', () => {
   vi.stubEnv('PATH', '/usr/bin')
-  const path = hugoEnv('/custom/hugo').PATH?.split(delimiter)
+  const path = toolEnv('/custom/hugo').PATH?.split(delimiter)
   vi.unstubAllEnvs()
   expect(path?.[0]).toBe('/usr/bin')
   expect(path).toContain('/custom')

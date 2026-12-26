@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess, type ChildProcessByStdio } from 'node:child_process'
 import type { Readable } from 'node:stream'
 import type { ServerStatus } from '../types'
-import { hugoEnv, hugoErrors } from './cli'
+import { toolEnv, hugoErrors } from './cli'
 
 const KILL_AFTER_MS = 3000
 /** stdout and stderr are separate pipes, so an error can arrive slightly before or after the rebuild it belongs to. */
@@ -88,7 +88,7 @@ export class HugoServer {
     let child: ChildProcessByStdio<null, Readable, Readable>
     try {
       child = spawn(this.binary, ['server', '-D', '-F', ...this.extraArgs], {
-        cwd: this.siteRoot, env: hugoEnv(this.binary), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+        cwd: this.siteRoot, env: toolEnv(this.binary), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
         // Its own process group, so that a wrapper script and the Hugo it started end together.
         detached: process.platform !== 'win32',
       })

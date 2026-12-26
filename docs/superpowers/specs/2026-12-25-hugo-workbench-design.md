@@ -28,5 +28,9 @@ Desktop only. Vault root is the Hugo site root. TypeScript, Obsidian DOM API, no
 - Limits from Front Matter: title 60, description 160. CJK characters count as 2, as they take double width in search results.
 - Required fields default to title and date. Description is a warning.
 
-## Not in v1
-Media library, tag cleanup, shortcode inserter, publishing. **Never:** AI features, other site generators.
+## Added after v1
+- **Main sections.** The dashboard opens on Hugo's `mainSections`, and only expects translations there (setting: Translated folders). Diaries and the like stay one filter away. The folder list stops at two levels.
+- **Publishing.** Shows all changes, test-builds, commits only what is ticked, merges new remote commits, pushes. Drafts and non-content files start unticked: a pushed draft is readable in a public repository. A conflicting merge is undone; the commit stays. No force push, no branch or remote setup.
+
+## Not yet
+Media library, tag cleanup, shortcode inserter. **Never:** AI features, other site generators.
