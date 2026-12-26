@@ -118,7 +118,7 @@ describe('setFrontMatterValue', () => {
   })
 
   it.each([
-    ['TOML', '+++\ndraft = true\n+++\n'], ['JSON', '{"draft": true}\n'], ['invalid YAML', block('draft: true\na: [1')],
+    ['JSON', '{"draft": true}\n'], ['invalid YAML', block('draft: true\na: [1')],
     ['an unclosed block', '---\ndraft: true\n'], ['a list', block('draft: [a]')], ['a block list', block('draft:\n  - a')],
     ['a map', block('draft:\n  a: 1')], ['an alias', block('a: &x true\ndraft: *x')],
     ['an anchor other values depend on', block('draft: &x true\na: *x')], ['a new key in a flow map', block('{a: 1}')],
@@ -178,5 +178,5 @@ describe('translationSkeleton', () => {
     expect(translationSkeleton('---\r\ntitle: A\r\n---')).toBe('---\r\ntitle: A\r\ndraft: true\r\n---\r\n\r\n')
     expect(translationSkeleton('just text')).toBe('---\ndraft: true\n---\n\n')
   })
-  it('refuses TOML', () => expect(() => translationSkeleton('+++\na = 1\n+++\n')).toThrow())
+  it('refuses JSON', () => expect(() => translationSkeleton('{"a": 1}\n')).toThrow())
 })

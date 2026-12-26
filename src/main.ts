@@ -1,4 +1,4 @@
-import { FileSystemAdapter, Plugin } from 'obsidian'
+import { Plugin } from 'obsidian'
 import { DASHBOARD_VIEW, DashboardView } from './ui/dashboard'
 import { NewPostModal } from './ui/new-post'
 import { PREVIEW_VIEW, PreviewView } from './ui/preview'
@@ -40,12 +40,6 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.addCommand({ id: 'refresh', name: 'Refresh pages', callback: () => void this.store.reload() })
 
     this.app.workspace.onLayoutReady(() => this.store.start())
-  }
-
-  get siteRoot(): string {
-    const { adapter } = this.app.vault
-    if (!(adapter instanceof FileSystemAdapter)) throw new Error('This vault is not a folder on this computer.')
-    return adapter.getBasePath()
   }
 
   saveSettings() { return this.saveData(this.settings) }

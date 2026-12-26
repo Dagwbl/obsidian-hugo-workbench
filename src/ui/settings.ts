@@ -6,6 +6,8 @@ import { cleanDir } from './util'
 
 export interface WorkbenchSettings {
   hugoPath: string
+  /** Relative to the vault, or absolute. Empty: search in and around the vault. */
+  siteFolder: string
   serverArgs: string
   /** Where missing translations are pointed out. Empty: the main sections. "*": everywhere. */
   translatedFolders: string[]
@@ -25,6 +27,7 @@ export const DEFAULT_SERVER_ARGS = '--renderToMemory --disableFastRender'
 
 const DEFAULTS: WorkbenchSettings = {
   hugoPath: '',
+  siteFolder: '',
   serverArgs: DEFAULT_SERVER_ARGS,
   translatedFolders: [],
   requiredFields: ['title', 'date'],
@@ -51,6 +54,19 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     this.unsubscribe?.()
     containerEl.empty()
 
+    const folder = new Setting(containerEl)
+      .setName('Site folder')
+      .addText((text) => text
+        .then(({ inputEl }) => inputEl.setAttribute('aria-label', 'Site folder'))
+        .setPlaceholder('Find automatically')
+        .setValue(settings.siteFolder)
+        .onChange((value) => {
+          settings.siteFolder = value.trim()
+          // Languages and folders of the previous site say nothing about this one.
+          settings.lastSite = null
+          void plugin.saveSettings()
+          this.reconnect()
+        }))
     const hugo = new Setting(containerEl)
       .setName('Hugo path')
       .addText((text) => text
@@ -66,6 +82,8 @@ export class WorkbenchSettingTab extends PluginSettingTab {
       const { cli, version, problem } = plugin.store
       const found = cli ? `Using ${version ?? 'Hugo'} at ${cli.binary}.` : ''
       hugo.setDesc([found, problem].filter(Boolean).join(' ') || 'Leave empty to look in the usual places.')
+      const { paths } = plugin.store
+      folder.setDesc(`${paths ? `Using ${paths.siteRoot}. ` : ''}The folder with your Hugo config file, from the vault or as a full path. Leave empty to look in and around the vault.`)
     }
     describe()
     this.unsubscribe = plugin.store.onChange(describe)

@@ -185,7 +185,7 @@ export class DashboardView extends ItemView {
     this.emptyEl.toggle(this.results.length === 0)
     this.emptyEl.setText(!store.ready ? 'Reading pages…'
       : all.length ? 'No pages match these filters.'
-      : `No Markdown files in ${store.contentDirs.join(' or ')}. The vault folder must be the root of a Hugo site.`)
+      : store.problem ? 'No pages to show yet.' : `No Markdown files in ${store.contentDirs.map((dir) => dir || 'this vault').join(' or ')}.`)
 
     const keep = fromTop ? BATCH : Math.max(BATCH, this.shown)
     const { scrollTop } = this.scroller

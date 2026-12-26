@@ -98,7 +98,7 @@ export class SidebarView extends ItemView {
     header.createDiv({ cls: 'hwb-post-path', text: page.path })
 
     const locked = fm.error ? 'The front matter has a mistake, so it can only be edited in the note. See the checks below.'
-      : fm.format === 'toml' || fm.format === 'json' ? `${fm.format.toUpperCase()} front matter can only be edited in the note.`
+      : fm.format === 'json' ? 'JSON front matter can only be edited in the note.'
       : null
     if (locked) {
       const notice = this.contentEl.createDiv({ cls: 'hwb-notice' })

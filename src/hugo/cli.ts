@@ -76,6 +76,21 @@ export function hugoErrors(log: string): string {
   return (useful.length ? useful : messages).join('\n')
 }
 
+/** Before 0.154 or so, Hugo gave its reason for stopping as an "Error:" line on standard output. */
+export function finalError(stdout: string): string {
+  return /^Error: (?:command error: )?([\s\S]*)/m.exec(stdout)?.[1]?.trim() ?? ''
+}
+
+/** The oldest version the tests pass with. */
+export const OLDEST_HUGO = '0.140'
+
+/** Whether this output of "hugo version" is older than what we test with. Unknown versions, such as own builds, are not. */
+export function isOldHugo(version: string): boolean {
+  const [, major, minor] = /\bv(\d+)\.(\d+)/.exec(version) ?? []
+  const [oldMajor, oldMinor] = OLDEST_HUGO.split('.').map(Number) as [number, number]
+  return !!major && (+major < oldMajor || (+major === oldMajor && +minor! < oldMinor))
+}
+
 export class HugoCli {
   constructor(readonly binary: string, readonly siteRoot: string) {}
 
@@ -122,7 +137,7 @@ export class HugoCli {
         cwd: this.siteRoot, env: toolEnv(this.binary), encoding: 'utf8', maxBuffer: Infinity, windowsHide: true,
       } as const
       execFile(this.binary, args, options, (error, stdout, stderr) => {
-        if (error) reject(new Error(hugoErrors(stderr) || stderr.trim() || error.message))
+        if (error) reject(new Error(hugoErrors(stderr) || stderr.trim() || finalError(stdout) || error.message))
         else resolve(stdout)
       })
     })

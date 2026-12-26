@@ -2,6 +2,7 @@ import { parse as parseToml } from 'smol-toml'
 import { isCollection, isMap, isScalar, parseDocument, Scalar } from 'yaml'
 import type { Document, Pair, YAMLMap } from 'yaml'
 import type { FrontMatterFormat, ParsedFrontMatter } from '../types'
+import { topLevelEntries } from './toml'
 
 interface Block {
   format: FrontMatterFormat
@@ -142,7 +143,7 @@ function appendPair(source: string, map: YAMLMap | null, key: string, value: str
   return `${source}${' '.repeat(first)}${formatValue(key)}: ${formatValue(value)}${eol}`
 }
 
-/** Changes one top-level YAML scalar and nothing else in the text. Throws on TOML/JSON, invalid YAML or a non-scalar existing value. */
+/** Changes one top-level YAML or TOML scalar and nothing else in the text. Throws on JSON, invalid front matter or a non-scalar existing value. */
 export function setFrontMatterValue(text: string, key: string, value: string | boolean): string {
   const block = findBlock(text)
   const { format, start, end, eol } = block
@@ -150,10 +151,20 @@ export function setFrontMatterValue(text: string, key: string, value: string | b
     const at = text.startsWith('\uFEFF') ? 1 : 0
     return `${text.slice(0, at)}---${eol}${formatValue(key)}: ${formatValue(value)}${eol}---${eol}${text.slice(at)}`
   }
-  if (format !== 'yaml') throw new Error(`Cannot edit ${format.toUpperCase()} front matter`)
+  if (format === 'json') throw new Error('Cannot edit JSON front matter')
   if (block.error) throw new Error(block.error)
 
   const source = text.slice(start, end)
+  if (format === 'toml') {
+    const data = parseToml(source)
+    try {
+      const { edited, name } = editToml(source, data, key, value, eol)
+      assertOnlyChanged(data, parseToml(edited), name, value)
+      return text.slice(0, start) + edited + text.slice(end)
+    } catch (e) {
+      throw new Error(`Cannot change "${key}": ${messageOf(e)}`)
+    }
+  }
   const { doc, data } = parseYaml(source)
   const map = isMap(doc.contents) ? doc.contents : null
   const pairs = new Map<string, Pair>()
@@ -165,17 +176,36 @@ export function setFrontMatterValue(text: string, key: string, value: string | b
 
   try {
     const edited = pair ? replaceValue(source, pair, value, !!map?.flow) : appendPair(source, map, key, value, eol)
-    assertOnlyChanged(data, edited, name, value)
+    assertOnlyChanged(data, parseYaml(edited).data, name, value)
     return text.slice(0, start) + edited + text.slice(end)
   } catch (e) {
     throw new Error(`Cannot change "${key}": ${messageOf(e)}`)
   }
 }
 
-/** Guards against YAML we did not foresee (anchors, tags, odd indentation): refuse rather than corrupt. */
-function assertOnlyChanged(before: Record<string, unknown>, edited: string, name: string, value: unknown) {
+function editToml(source: string, data: Record<string, unknown>, key: string, value: string | boolean, eol: string) {
+  const name = findKey(Object.keys(data), key) ?? key
+  const entries = topLevelEntries(source)
+  const entry = entries.find((e) => e.key === name)
+  const format = (old = '') => typeof value === 'boolean' ? String(value)
+    : /^'(?!'')/.test(old) && !/['\p{C}\u2028\u2029]/u.test(value) ? `'${value}'` : quote(value)
+  if (entry) {
+    const old = data[name]
+    if (typeof old === 'object' && !(old instanceof Date)) throw new Error('it holds a list or a group of fields')
+    const { valueStart, valueEnd } = entry
+    return { name, edited: old === value ? source : source.slice(0, valueStart) + format(source.slice(valueStart, valueEnd)) + source.slice(valueEnd) }
+  }
+  if (name in data) throw new Error('it holds a group of fields')
+  // After the last plain field: below a [table] line it would belong to that table.
+  const at = entries.at(-1)?.lineEnd ?? 0
+  const before = source.slice(0, at)
+  return { name, edited: `${before}${before && !before.endsWith('\n') ? eol : ''}${key} = ${format()}${eol}${source.slice(at)}` }
+}
+
+/** Guards against anything we did not foresee (anchors, tags, odd indentation): refuse rather than corrupt. */
+function assertOnlyChanged(before: Record<string, unknown>, after: Record<string, unknown>, name: string, value: unknown) {
   const { [name]: _old, ...rest } = before
-  const { [name]: now, ...restNow } = parseYaml(edited).data
+  const { [name]: now, ...restNow } = after
   if (now !== value || JSON.stringify(rest) !== JSON.stringify(restNow)) throw new Error('the edit would affect other fields')
 }
 

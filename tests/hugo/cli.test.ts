@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { findHugo, toolEnv, hugoErrors, parseHugoConfig, parseHugoList, previewUrl } from '../../src/hugo/cli'
+import { finalError, findHugo, toolEnv, hugoErrors, isOldHugo, parseHugoConfig, parseHugoList, previewUrl } from '../../src/hugo/cli'
 import { tempDir, write } from './helpers'
 
 const HEADER = 'path,slug,title,date,expiryDate,publishDate,draft,permalink,kind,section'
@@ -161,4 +161,13 @@ it('reads the main sections, when the site has any', () => {
   const base = { baseurl: '/', contentdir: 'content', defaultcontentlanguage: 'en' }
   expect(parseHugoConfig(JSON.stringify({ ...base, mainsections: ['posts', 'letter'] })).mainSections).toEqual(['posts', 'letter'])
   expect(parseHugoConfig(JSON.stringify({ ...base, mainsections: null })).mainSections).toBeUndefined()
+})
+
+it.each([['hugo v0.139.4-abc+extended darwin/arm64', true], ['hugo v0.140.0', false], ['hugo v1.2.0', false], ['hugo dev', false]])('judges the age of %s', (version, old) => {
+  expect(isOldHugo(version)).toBe(old)
+})
+
+it('finds the reason older versions print on standard output', () => {
+  expect(finalError('Start building\n\nTotal in 5 ms\nError: error building site: x\n  more\n')).toBe('error building site: x\n  more')
+  expect(finalError('fine')).toBe('')
 })

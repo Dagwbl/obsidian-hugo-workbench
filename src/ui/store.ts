@@ -2,7 +2,8 @@ import { Component, FileSystemAdapter, TFile } from 'obsidian'
 import type { TAbstractFile } from 'obsidian'
 import { parseFrontMatter } from '../core/frontmatter'
 import { buildPage, translationStatus } from '../core/pages'
-import { findHugo, HugoCli } from '../hugo/cli'
+import { findHugo, HugoCli, isOldHugo, OLDEST_HUGO } from '../hugo/cli'
+import { findSite, SitePaths } from '../hugo/site-folder'
 import type HugoWorkbenchPlugin from '../main'
 import type { HugoListRow, HugoSite, PageEntry, TranslationStatus } from '../types'
 import { cleanDir, messageOf } from './util'
@@ -24,6 +25,10 @@ export class PageStore extends Component {
   site: HugoSite
   cli: HugoCli | null = null
   version: string | null = null
+  /** Null until the site has been found. */
+  paths: SitePaths | null = null
+  /** Content folders as the site names them, for files that are not in the vault. */
+  siteContentDirs: string[] = ['content']
   /** False until the files have been read once. */
   ready = false
 
@@ -142,6 +147,10 @@ export class PageStore extends Component {
     }
   }
 
+  toVault(sitePath: string): string | null { return this.paths ? this.paths.toVault(sitePath) : sitePath }
+
+  toSite(vaultPath: string): string | null { return this.paths ? this.paths.toSite(vaultPath) : vaultPath }
+
   private async runList() {
     do {
       this.listAgain = false
@@ -151,7 +160,7 @@ export class PageStore extends Component {
         const rows = await cli.list()
         if (cli !== this.cli) continue
         // Hugo reports names as the disk stores them, which on a Mac may be decomposed. Obsidian composes them.
-        this.rows = new Map(rows.map((row) => [row.path.normalize('NFC'), row]))
+        this.rows = new Map(rows.map((row) => [this.toVault(row.path)?.normalize('NFC') ?? '', row]))
         this.listProblem = null
       } catch (e) {
         if (cli !== this.cli) continue
@@ -170,14 +179,27 @@ export class PageStore extends Component {
     let version: string | null = null
     let site: HugoSite | null = null
     let problem: string | null = null
+    let paths: SitePaths | null = null
+    let siteContentDirs: string[] | null = null
+    let step = 'Hugo could not read this site\'s settings. '
     try {
       const { adapter } = this.plugin.app.vault
       if (!(adapter instanceof FileSystemAdapter)) throw new Error('The vault is not a folder on this computer.')
+      const vaultRoot = adapter.getBasePath()
+      step = ''
+      paths = new SitePaths(vaultRoot, await findSite(vaultRoot, settings.siteFolder))
+      step = 'Hugo could not read this site\'s settings. '
       const binary = await findHugo(settings.hugoPath)
       if (binary) {
-        cli = new HugoCli(binary, adapter.getBasePath())
+        cli = new HugoCli(binary, paths.siteRoot)
         version = await cli.version()
-        site = await cli.site()
+        if (isOldHugo(version)) {
+          problem = `This Hugo is older than ${OLDEST_HUGO}, so some things may not work. Update Hugo to fix this.`
+          step = `${problem} ${step}`
+        }
+        const own = await cli.site()
+        siteContentDirs = [...new Set([own.contentDir, ...own.languages.map((l) => l.contentDir)])]
+        site = paths.siteInVault(own)
       } else {
         const languages = settings.lastSite ? '' : 'the languages are unknown, and '
         problem = settings.hugoPath
@@ -186,13 +208,22 @@ export class PageStore extends Component {
         problem += ` Until then ${languages}there are no page addresses, new posts or preview.`
       }
     } catch (e) {
-      problem = `Hugo could not read this site's settings. ${messageOf(e)}`
+      problem = step + messageOf(e)
     }
     if (stale()) return
     this.cli = cli
     this.version = version
     this.connectProblem = problem
-    if (!site) return
+    this.paths = paths
+    if (siteContentDirs) this.siteContentDirs = siteContentDirs
+    if (!site) {
+      // Without Hugo, assume the usual folder in a site that is not the vault itself.
+      if (paths && !settings.lastSite) {
+        const contentDir = paths.toVault('content') ?? ''
+        this.site = { ...FALLBACK_SITE, contentDir, languages: FALLBACK_SITE.languages.map((l) => ({ ...l, contentDir })) }
+      }
+      return
+    }
     this.site = site
     if (JSON.stringify(settings.lastSite) !== JSON.stringify(site)) {
       settings.lastSite = site
@@ -234,14 +265,16 @@ export class PageStore extends Component {
     return changed
   }
 
+  private isConfig(path: string) { return CONFIG_FILE.test(this.toSite(path) ?? '') }
+
   private changed(file: TAbstractFile) {
-    if (CONFIG_FILE.test(file.path)) this.scheduleReload()
+    if (this.isConfig(file.path)) this.scheduleReload()
     if (!(file instanceof TFile) || !this.isContent(file.path)) return
     void this.read(file).then((changed) => { if (changed) this.scheduleList() })
   }
 
   private removed(path: string) {
-    if (CONFIG_FILE.test(path)) this.scheduleReload()
+    if (this.isConfig(path)) this.scheduleReload()
     const known = this.pages.has(path)
     this.forget(path)
     if (known) this.scheduleList()

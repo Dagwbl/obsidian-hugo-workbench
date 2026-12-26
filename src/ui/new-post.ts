@@ -137,8 +137,8 @@ export class NewPostModal extends Modal {
     const { store } = this.plugin
     const dirs = [...new Set(store.site.languages.map((l) => cleanDir(l.contentDir)))].sort((a, b) => b.length - a.length)
     const inVault = this.app.vault.getAllFolders().flatMap(({ path }) => {
-      const dir = dirs.find((d) => path.startsWith(`${d}/`))
-      return dir === undefined ? [] : [path.slice(dir.length + 1)]
+      const dir = dirs.find((d) => d === '' ? path !== '/' : path.startsWith(`${d}/`))
+      return dir === undefined ? [] : [dir ? path.slice(dir.length + 1) : path]
     })
     return [...new Set([...inVault, ...store.all.flatMap((p) => withAncestors(p.folder))])].sort((a, b) => a.localeCompare(b))
   }
@@ -186,7 +186,7 @@ export class NewPostModal extends Modal {
     this.busy = true
     this.changed()
     try {
-      await cli.newContent(path)
+      await cli.newContent(this.plugin.store.toSite(path) ?? path)
     } catch (e) {
       if (this.closed) {
         new Notice(`The post was not created. ${messageOf(e)}`)
@@ -203,7 +203,7 @@ export class NewPostModal extends Modal {
       const file = await waitForFile(this.app, path)
       const fm = parseFrontMatter(await this.app.vault.read(file))
       if (title && getField(fm.data, 'title') !== title) {
-        if (fm.format === 'toml' || fm.format === 'json') new Notice(`The post was created. Set its title by hand: ${fm.format.toUpperCase()} front matter cannot be edited here.`)
+        if (fm.format === 'json') new Notice(`The post was created. Set its title by hand: JSON front matter cannot be edited here.`)
         else await editValue(this.app, path, 'title', title)
       }
       await openPage(this.app, path)

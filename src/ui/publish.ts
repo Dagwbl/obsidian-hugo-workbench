@@ -26,7 +26,13 @@ export class PublishModal extends Modal {
   private button: HTMLButtonElement | null = null
   private errorEl: HTMLElement | null = null
 
-  constructor(private readonly plugin: HugoWorkbenchPlugin, private readonly only?: string) { super(plugin.app) }
+  /** The page this was opened from, as a site path. */
+  private readonly only: string | undefined
+
+  constructor(private readonly plugin: HugoWorkbenchPlugin, page?: string) {
+    super(plugin.app)
+    this.only = page === undefined ? undefined : plugin.store.toSite(page) ?? page
+  }
 
   onOpen() {
     this.modalEl.addClass('hwb-publish')
@@ -51,16 +57,19 @@ export class PublishModal extends Modal {
       const { vault, workspace } = this.app
       for (const leaf of workspace.getLeavesOfType('markdown')) if (leaf.view instanceof MarkdownView) await leaf.view.save()
       const { store } = this.plugin
-      const git = await Git.open(this.plugin.siteRoot)
+      if (!store.paths) throw new Error(store.problem ?? 'Still looking for the site. Try again in a moment.')
+      const git = await Git.open(store.paths.siteRoot)
       const status = await git.status()
       const pages: PublishPage[] = [], media: Change[] = [], other: Change[] = []
       const texts = new Map<string, string>()
       for (const change of status.changes) {
-        if (store.isContent(change.path)) {
-          const text = change.kind === 'deleted' ? '' : await vault.adapter.read(change.path)
+        // Git and this window use site paths; some of those files may not be in the vault.
+        const inVault = store.toVault(change.path)
+        if (inVault !== null && store.isContent(inVault)) {
+          const text = change.kind === 'deleted' ? '' : await vault.adapter.read(inVault)
           texts.set(change.path, text)
-          pages.push(toPublishPage(change.kind, store.build(change.path, text)))
-        } else (isMedia(change.path, store.contentDirs) ? media : other).push(change)
+          pages.push({ ...toPublishPage(change.kind, store.build(inVault, text)), path: change.path })
+        } else (isMedia(change.path, store.siteContentDirs) ? media : other).push(change)
       }
       if (this.closed) return
       this.loaded = { git, status, pages, media, other }
@@ -169,7 +178,7 @@ export class PublishModal extends Modal {
   }
 
   private async markReady(path: string) {
-    if (!await editValue(this.app, path, 'draft', false)) return
+    if (!await editValue(this.app, this.plugin.store.toVault(path) ?? path, 'draft', false)) return
     this.chosen?.add(path)
     await this.load()
   }
@@ -252,7 +261,7 @@ export class PublishModal extends Modal {
     contentEl.empty()
     contentEl.createEl('p', { text: `Pushed to ${status.upstream}. ${status.buildsUrl ? 'Your site changes once GitHub has finished building it, if it builds from this branch.' : 'Your site changes once your host has built it.'}`, attr: { role: 'status' } })
     const links = pages.flatMap((p) => {
-      const url = p.draft || p.kind === 'deleted' ? null : this.plugin.store.get(p.path)?.permalink
+      const url = p.draft || p.kind === 'deleted' ? null : this.plugin.store.get(this.plugin.store.toVault(p.path) ?? '')?.permalink
       return url ? [{ url, title: p.title }] : []
     })
     if (links.length) {
