@@ -304,5 +304,5 @@ export class DashboardView extends ItemView {
 }
 
 function unique(values: string[]): Option[] {
-  return [...new Set(values)].sort(COLLATOR.compare).map((v) => [v, v])
+  return [...new Set(values)].sort((a, b) => COLLATOR.compare(a, b)).map((v) => [v, v])
 }

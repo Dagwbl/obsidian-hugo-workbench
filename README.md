@@ -69,7 +69,7 @@ Site not found, or something unusual about your setup? See the [guide](https://g
 ## Disclosures
 
 > [!IMPORTANT]
-> **Programs.** The plugin runs `hugo` and `git` on your computer.
+> **Programs and clipboard.** The plugin runs `hugo` and `git` on your computer, and nothing else. It lists the Markdown files in your vault to find your pages. It writes to the clipboard only when you copy an address, and never reads it.
 
 > [!IMPORTANT]
 > **Files outside the vault.** To find your site, it looks for a Hugo config file in the folders above the vault. If your site is larger than the vault, Hugo reads all of it, and publishing can commit files from all of it.
@@ -99,6 +99,6 @@ To release, set the same version in `manifest.json`, `package.json` and `version
 
 <div align="center">
 
-[MIT](https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/LICENSE) · Inspired by [Front Matter CMS](https://github.com/estruyf/vscode-front-matter) by Elio Struyf · Not affiliated with Obsidian or Hugo
+[MIT](https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/LICENSE) · [Third-party notices](https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/THIRD-PARTY-NOTICES.md) · Inspired by [Front Matter CMS](https://github.com/estruyf/vscode-front-matter) by Elio Struyf · Not affiliated with Obsidian or Hugo
 
 </div>

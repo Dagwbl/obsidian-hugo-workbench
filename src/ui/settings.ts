@@ -1,4 +1,5 @@
 import { debounce, PluginSettingTab, Setting } from 'obsidian'
+import type { SettingDefinitionGroup, SettingDefinitionRender } from 'obsidian'
 import { MAIN_SECTIONS } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
 import type { HugoSite, PageFilter } from '../types'
@@ -46,114 +47,119 @@ export function mergeSettings(data: Partial<WorkbenchSettings> | null): Workbenc
 }
 
 export class WorkbenchSettingTab extends PluginSettingTab {
-  private unsubscribe: (() => void) | null = null
+  private cleanups: (() => void)[] = []
   private readonly reconnect = debounce(() => void this.plugin.store.reload(), 800, true)
 
   constructor(private readonly plugin: HugoWorkbenchPlugin) { super(plugin.app, plugin) }
 
+  /** Obsidian 1.13 and later draw the page from this and can search it. */
+  getSettingDefinitions(): (SettingDefinitionRender | SettingDefinitionGroup)[] {
+    const { settings, store } = this.plugin
+    const main = store.site.mainSections
+    return [
+      this.connection('Site folder', () => settings.siteFolder, (value) => {
+        settings.siteFolder = value
+        // Languages and folders of the previous site say nothing about this one.
+        settings.lastSite = null
+      }, () => `${store.paths ? `Using ${store.paths.siteRoot}. ` : ''}The folder with your Hugo config file, from the vault or as a full path. Leave empty to look in and around the vault.`),
+      this.connection('Hugo path', () => settings.hugoPath, (value) => { settings.hugoPath = value }, () => {
+        const found = store.cli ? `Using ${store.version ?? 'Hugo'} at ${store.cli.binary}.` : ''
+        return [found, store.problem].filter(Boolean).join(' ') || 'Leave empty to look in the usual places.'
+      }),
+      this.text('Server arguments', 'Added to "hugo server -D -F" the next time the server starts. Leave empty for the default. Keep --renderToMemory: without it, drafts are written to the folder your site is published from.', () => settings.serverArgs, (value) => {
+        settings.serverArgs = value
+        void this.plugin.saveSettings()
+      }, DEFAULT_SERVER_ARGS),
+      this.text('Translated folders', `Where the dashboard points out missing translations, separated by commas. Leave empty for ${main ? `the main sections of your site (${main.join(', ')})` : 'all folders'}, or enter * for all folders.`, () => settings.translatedFolders.join(', '), (value) => {
+        settings.translatedFolders = value.split(',').map(cleanDir).filter(Boolean)
+        this.checksChanged()
+      }, main?.join(', ') ?? '*'),
+      {
+        type: 'group',
+        heading: 'Checks',
+        items: [
+          this.text('Required fields', 'Front matter fields every page must have, separated by commas.', () => settings.requiredFields.join(', '), (value) => {
+            settings.requiredFields = value.split(',').map((f) => f.trim()).filter(Boolean)
+            this.checksChanged()
+          }),
+          this.limit('Longest title', 'titleMax'),
+          this.limit('Longest description', 'descriptionMax'),
+        ],
+      },
+    ]
+  }
+
+  /** Only called by Obsidian before 1.13. */
   display() {
-    const { containerEl, plugin } = this
-    const { settings } = plugin
-    this.unsubscribe?.()
-    containerEl.empty()
-
-    const folder = new Setting(containerEl)
-      .setName('Site folder')
-      .addText((text) => text
-        .then(({ inputEl }) => inputEl.setAttribute('aria-label', 'Site folder'))
-        .setPlaceholder('Find automatically')
-        .setValue(settings.siteFolder)
-        .onChange((value) => {
-          settings.siteFolder = value.trim()
-          // Languages and folders of the previous site say nothing about this one.
-          settings.lastSite = null
-          void plugin.saveSettings()
-          this.reconnect()
-        }))
-    const hugo = new Setting(containerEl)
-      .setName('Hugo path')
-      .addText((text) => text
-        .then(({ inputEl }) => inputEl.setAttribute('aria-label', 'Hugo path'))
-        .setPlaceholder('Find automatically')
-        .setValue(settings.hugoPath)
-        .onChange((value) => {
-          settings.hugoPath = value.trim()
-          void plugin.saveSettings()
-          this.reconnect()
-        }))
-    const describe = () => {
-      const { cli, version, problem } = plugin.store
-      const found = cli ? `Using ${version ?? 'Hugo'} at ${cli.binary}.` : ''
-      hugo.setDesc([found, problem].filter(Boolean).join(' ') || 'Leave empty to look in the usual places.')
-      const { paths } = plugin.store
-      folder.setDesc(`${paths ? `Using ${paths.siteRoot}. ` : ''}The folder with your Hugo config file, from the vault or as a full path. Leave empty to look in and around the vault.`)
+    this.cleanUp()
+    this.containerEl.empty()
+    const draw = (item: SettingDefinitionRender) => {
+      const setting = new Setting(this.containerEl).setName(item.name)
+      if (item.desc) setting.setDesc(item.desc)
+      const cleanup = (item.render as (setting: Setting) => void | (() => void))(setting)
+      if (cleanup) this.cleanups.push(cleanup)
     }
-    describe()
-    this.unsubscribe = plugin.store.onChange(describe)
-
-    new Setting(containerEl)
-      .setName('Server arguments')
-      .setDesc('Added to "hugo server -D -F" the next time the server starts. Leave empty for the default. Keep --renderToMemory: without it, drafts are written to the folder your site is published from.')
-      .addText((text) => text
-        .then(({ inputEl }) => inputEl.setAttribute('aria-label', 'Server arguments'))
-        .setPlaceholder(DEFAULT_SERVER_ARGS)
-        .setValue(settings.serverArgs)
-        .onChange((value) => {
-          settings.serverArgs = value
-          void plugin.saveSettings()
-        }))
-
-    const main = plugin.store.site.mainSections
-    new Setting(containerEl)
-      .setName('Translated folders')
-      .setDesc(`Where the dashboard points out missing translations, separated by commas. Leave empty for ${main ? `the main sections of your site (${main.join(', ')})` : 'all folders'}, or enter * for all folders.`)
-      .addText((text) => text
-        .then(({ inputEl }) => inputEl.setAttribute('aria-label', 'Translated folders'))
-        .setPlaceholder(main?.join(', ') ?? '*')
-        .setValue(settings.translatedFolders.join(', '))
-        .onChange((value) => {
-          settings.translatedFolders = value.split(',').map(cleanDir).filter(Boolean)
-          this.checksChanged()
-        }))
-
-    new Setting(containerEl).setName('Checks').setHeading()
-
-    new Setting(containerEl)
-      .setName('Required fields')
-      .setDesc('Front matter fields every page must have, separated by commas.')
-      .addText((text) => text
-        .then(({ inputEl }) => inputEl.setAttribute('aria-label', 'Required fields'))
-        .setValue(settings.requiredFields.join(', '))
-        .onChange((value) => {
-          settings.requiredFields = value.split(',').map((f) => f.trim()).filter(Boolean)
-          this.checksChanged()
-        }))
-
-    this.addLimit('Longest title', 'titleMax')
-    this.addLimit('Longest description', 'descriptionMax')
+    for (const item of this.getSettingDefinitions()) {
+      if ('render' in item) draw(item)
+      else {
+        new Setting(this.containerEl).setName(item.heading ?? '').setHeading()
+        for (const inner of item.items ?? []) draw(inner as SettingDefinitionRender)
+      }
+    }
   }
 
   hide() {
-    this.unsubscribe?.()
-    this.unsubscribe = null
+    this.cleanUp()
     super.hide()
   }
 
-  private addLimit(name: string, key: 'titleMax' | 'descriptionMax') {
-    new Setting(this.containerEl)
-      .setName(name)
-      .setDesc('In characters. Chinese, Japanese and Korean characters count as two.')
-      .addText((text) => {
-        text.inputEl.type = 'number'
-        text.inputEl.min = '1'
-        text.inputEl.setAttribute('aria-label', name)
-        text.setValue(String(this.plugin.settings[key])).onChange((value) => {
-          const limit = Number(value)
-          if (!Number.isInteger(limit) || limit < 1) return
-          this.plugin.settings[key] = limit
-          this.checksChanged()
+  private cleanUp() { for (const cleanup of this.cleanups.splice(0)) cleanup() }
+
+  /** Obsidian may keep the definitions, so the value is read when the field is drawn. */
+  private text(name: string, desc: string, value: () => string, change: (value: string) => void, placeholder = ''): SettingDefinitionRender {
+    return {
+      name,
+      desc,
+      render: (setting) => {
+        setting.addText((text) => {
+          text.inputEl.setAttribute('aria-label', name)
+          text.setPlaceholder(placeholder).setValue(value()).onChange(change)
         })
-      })
+      },
+    }
+  }
+
+  /** A path that decides which site or Hugo is used. Its description follows what was found. */
+  private connection(name: string, value: () => string, save: (value: string) => void, describe: () => string): SettingDefinitionRender {
+    const field = this.text(name, describe(), value, (typed) => {
+      save(typed.trim())
+      void this.plugin.saveSettings()
+      this.reconnect()
+    }, 'Find automatically')
+    return {
+      ...field,
+      render: (setting, group) => {
+        field.render(setting, group)
+        return this.plugin.store.onChange(() => setting.setDesc(describe()))
+      },
+    }
+  }
+
+  private limit(name: string, key: 'titleMax' | 'descriptionMax'): SettingDefinitionRender {
+    const field = this.text(name, 'In characters. Chinese, Japanese and Korean characters count as two.', () => String(this.plugin.settings[key]), (value) => {
+      const limit = Number(value)
+      if (!Number.isInteger(limit) || limit < 1) return
+      this.plugin.settings[key] = limit
+      this.checksChanged()
+    })
+    return {
+      ...field,
+      render: (setting, group) => {
+        field.render(setting, group)
+        const input = setting.controlEl.querySelector('input')
+        if (input) Object.assign(input, { type: 'number', min: '1' })
+      },
+    }
   }
 
   private checksChanged() {

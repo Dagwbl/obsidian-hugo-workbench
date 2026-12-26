@@ -51,9 +51,9 @@ export class HugoServer {
     const child = this.cancel()
     if (child) {
       signal(child, 'SIGTERM')
-      const timer = setTimeout(() => signal(child, 'SIGKILL'), KILL_AFTER_MS)
+      const timer = window.setTimeout(() => signal(child, 'SIGKILL'), KILL_AFTER_MS)
       await this.exited
-      clearTimeout(timer)
+      window.clearTimeout(timer)
     } else {
       await this.exited
     }
@@ -141,9 +141,9 @@ export class HugoServer {
         markExited()
         const finish = () => end(log.failure() || `Hugo exited unexpectedly (${signal ?? `code ${code}`}).`)
         // The last output may still be in the pipe; a helper process could hold it open forever.
-        const timer = setTimeout(finish, 500)
+        const timer = window.setTimeout(finish, 500)
         child.once('close', () => {
-          clearTimeout(timer)
+          window.clearTimeout(timer)
           finish()
         })
       })
@@ -170,7 +170,7 @@ class RebuildLog {
   private errors: { at: number; text: string }[] = []
   private rebuildStarted = 0
   private urlSeen = false
-  private settling: ReturnType<typeof setTimeout> | null = null
+  private settling: number | null = null
 
   constructor(private readonly report: (change: Change) => void) {}
 
@@ -192,7 +192,7 @@ class RebuildLog {
   }
 
   dispose(): void {
-    if (this.settling) clearTimeout(this.settling)
+    if (this.settling !== null) window.clearTimeout(this.settling)
     this.settling = null
   }
 
@@ -215,7 +215,7 @@ class RebuildLog {
       this.report({ url: url.startsWith('//') ? `http:${url}` : url, error: this.message() })
     } else if (/^(Total|Rebuilt) in \d/.test(line)) {
       this.dispose()
-      this.settling = setTimeout(() => this.settle(), SETTLE_MS)
+      this.settling = window.setTimeout(() => this.settle(), SETTLE_MS)
     }
   }
 
