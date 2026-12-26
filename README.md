@@ -47,6 +47,7 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 | **Quick entries** | Add a timed line to today's diary without looking for the file. It is created if it does not exist. |
 | **Dashboard** | See every post in one list. Filter by text, draft status, tag, language, date or missing translation. |
 | **Collections** | Browse your folders by the titles and order in their `_index.md` files, and create the ones that are missing. |
+| **Folder notes** | Click a folder in the file explorer to open its `index.md` or `_index.md`. Off until you turn it on. |
 | **Move with redirects** | Move a post to another collection. Its translations and images go along, and the old address keeps working. |
 | **Folder for a post** | Turn a post into a folder that holds its images too. Its address stays the same. |
 | **Translations** | One button per language opens a translation, or creates it as a draft. |
