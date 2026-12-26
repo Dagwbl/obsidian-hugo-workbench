@@ -83,14 +83,9 @@ export async function usesToml({ app, store }: HugoWorkbenchPlugin): Promise<boo
 async function readArchetype({ app, store }: HugoWorkbenchPlugin, path: string, archetype: string): Promise<string | null> {
   const relative = contentRelative(path, store.site)
   const kind = archetype || (relative.includes('/') ? relative.slice(0, relative.indexOf('/')) : '')
-  // The site is the folder above its content folder, which may be split by language.
-  const folders = path.slice(0, path.length - relative.length).split('/').filter(Boolean)
-  while (folders.length) {
-    folders.pop()
-    for (const name of [kind, 'default'].filter(Boolean)) {
-      const file = app.vault.getFileByPath([...folders, 'archetypes', `${name}.md`].join('/'))
-      if (file) return app.vault.cachedRead(file)
-    }
+  for (const name of [kind, 'default'].filter(Boolean)) {
+    const file = app.vault.getFileByPath(store.toVault(`archetypes/${name}.md`) ?? '')
+    if (file) return app.vault.cachedRead(file)
   }
   return null
 }

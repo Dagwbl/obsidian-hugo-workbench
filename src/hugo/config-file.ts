@@ -25,7 +25,9 @@ export function siteFromConfig(files: Record<string, string>): HugoSite {
     Object.assign(config, name === 'hugo' || name === 'config' ? data : { [name]: data })
   }
   const params = config.params as { mainsections?: string[] } | undefined
-  return parseHugoConfig(JSON.stringify({ ...config, mainsections: config.mainsections ?? params?.mainsections }))
+  const site = parseHugoConfig(JSON.stringify({ ...config, mainsections: config.mainsections ?? params?.mainsections }))
+  // Templates are not looked for, so assume that they are there rather than warn for nothing.
+  return { ...site, renders: { ...site.renders, links: true, callouts: true } }
 }
 
 const CONFIG = /^(hugo|config)\.(toml|ya?ml|json)$/i

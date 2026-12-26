@@ -1,5 +1,7 @@
-import { Plugin } from 'obsidian'
+import { Plugin, requireApiVersion } from 'obsidian'
+import { findHugo } from './hugo/cli'
 import type { PageEntry, PageFilter } from './types'
+import { FixContentModal } from './ui/content'
 import { DASHBOARD_VIEW, DashboardView } from './ui/dashboard'
 import { loadNode, ON_COMPUTER } from './node'
 import { FolderNotes } from './ui/folder-notes'
@@ -17,6 +19,9 @@ import type { WorkbenchSettings } from './ui/settings'
 import { SIDEBAR_VIEW, SidebarView } from './ui/sidebar'
 import { PageStore } from './ui/store'
 
+/** Kept on this computer: the same vault may be synced to one where Hugo is elsewhere. */
+const HUGO_PATH_KEY = 'hugo-workbench-hugo-path'
+
 export default class HugoWorkbenchPlugin extends Plugin {
   declare settings: WorkbenchSettings
   store!: PageStore
@@ -24,6 +29,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
   folderNotes!: FolderNotes
   /** One publish at a time, even when its window is closed. */
   publishing = false
+  private settingTab!: WorkbenchSettingTab
 
   async onload() {
     await loadNode()
@@ -39,7 +45,8 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, this))
     this.registerView(DASHBOARD_VIEW, (leaf) => new DashboardView(leaf, this))
     this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, this))
-    this.addSettingTab(new WorkbenchSettingTab(this))
+    this.settingTab = new WorkbenchSettingTab(this)
+    this.addSettingTab(this.settingTab)
 
     this.addRibbonIcon('house', 'Open Hugo home', () => void this.openHome())
     this.addRibbonIcon('newspaper', 'Open Hugo dashboard', () => void this.openDashboard())
@@ -56,6 +63,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
       this.addCommand({ id: 'publish', name: 'Publish changes', callback: () => new PublishModal(this).open() })
       this.addCommand({ id: 'toggle-server', name: 'Start or stop server', callback: () => void this.server.toggle() })
     }
+    this.addPostCommand('convert-content', 'Convert links and images for Hugo', (page) => new FixContentModal(this, page.path).open())
     this.addCommand({ id: 'refresh', name: 'Refresh pages', callback: () => void this.store.reload() })
 
     this.addCommand({
@@ -110,6 +118,41 @@ export default class HugoWorkbenchPlugin extends Plugin {
   }
 
   saveSettings() { return this.saveData(this.settings) }
+
+  /** Another computer changed the settings, for example through Obsidian Sync. */
+  async onExternalSettingsChange() {
+    // What is on screen here stays as it is.
+    const { filter, openCollections } = this.settings
+    // Open windows hold on to this object, so it is filled anew instead of replaced.
+    Object.assign(this.settings, mergeSettings(await this.loadData() as Partial<WorkbenchSettings> | null), { filter, openCollections })
+    this.registerPostTypes()
+    this.settingTab.refresh()
+    this.folderNotes.settingsChanged()
+    await this.store.reload()
+  }
+
+  /** Null when none was ever set on this computer. */
+  private get ownHugoPath(): string | null {
+    const value: unknown = requireApiVersion('1.8.7') ? this.app.loadLocalStorage(HUGO_PATH_KEY) : this.settings.hugoPath
+    return typeof value === 'string' ? value : null
+  }
+
+  get hugoPath(): string { return this.ownHugoPath ?? '' }
+
+  set hugoPath(path: string) {
+    if (requireApiVersion('1.8.7')) this.app.saveLocalStorage(HUGO_PATH_KEY, path)
+    else {
+      this.settings.hugoPath = path
+      void this.saveSettings()
+    }
+  }
+
+  /** Before 0.3 the path was saved with the other settings. Takes it over if it works on this computer. */
+  async adoptHugoPath(): Promise<string> {
+    const shared = this.settings.hugoPath
+    if (this.ownHugoPath === null && shared && await findHugo(shared)) this.hugoPath = shared
+    return this.hugoPath
+  }
 
   /** Opens the preview beside the editor and starts the server if needed. */
   async openPreview(path?: string) {

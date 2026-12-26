@@ -1,4 +1,4 @@
-import type { HugoListRow, HugoSite, PageEntry, PageFilter, TranslationStatus } from '../types'
+import type { HugoListRow, HugoSite, PageEntry, PageFilter, PageState, TranslationStatus } from '../types'
 import { asText, getField, parseFrontMatter } from './frontmatter'
 
 const cleanDir = (dir: string) => dir.replace(/\\/g, '/').replace(/^(\.?\/)+|\/+$/g, '').replace(/^\.$/, '')
@@ -31,6 +31,25 @@ function writtenDay(value: unknown): string | null {
   return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
 }
 
+function instant(value: unknown): number | null {
+  const time = value instanceof Date ? value.getTime() : Date.parse(asText(value).trim())
+  // Hugo writes the year 1 for "none".
+  return Number.isNaN(time) || time <= Date.UTC(2, 0) ? null : time
+}
+
+/** When the page is online. Hugo knows best; the front matter will do until it has answered. */
+export function pageDates(row: HugoListRow | undefined, data: Record<string, unknown>): Pick<PageEntry, 'publishAt' | 'expireAt'> {
+  if (row) return { publishAt: instant(row.publishDate), expireAt: instant(row.expiryDate) }
+  return { publishAt: instant(getField(data, 'publishDate')) ?? instant(getField(data, 'date')), expireAt: instant(getField(data, 'expiryDate')) }
+}
+
+export function pageState(page: PageEntry, site: HugoSite, now = Date.now()): PageState {
+  if (page.draft) return 'draft'
+  if (page.expireAt !== null && page.expireAt <= now && !site.buildExpired) return 'expired'
+  if (page.publishAt !== null && page.publishAt > now && !site.buildFuture) return 'scheduled'
+  return 'live'
+}
+
 function toTags(value: unknown): string[] {
   const list: unknown[] = Array.isArray(value) ? value : [value]
   return list.map((t) => asText(t).trim()).filter(Boolean)
@@ -49,6 +68,7 @@ export function buildPage(path: string, text: string, site: HugoSite, row?: Hugo
     title: title || (isIndex && parent ? parent.slice(parent.lastIndexOf('/') + 1) : name),
     date: writtenDay(getField(data, 'date')),
     draft: /^(true|t|1)$/i.test(asText(getField(data, 'draft'))),
+    ...pageDates(row, data),
     tags: toTags(getField(data, 'tags')),
     folder: isBundle ? parent.slice(0, Math.max(0, parent.lastIndexOf('/'))) : parent,
     kind: name === '_index' ? 'collection' : 'page',
@@ -114,7 +134,8 @@ export function expectsTranslation(page: PageEntry, folders: string[], site: Hug
 }
 
 /** Filtered, newest first, undated last. `translatable` limits which pages can count as missing a translation. */
-export function filterPages(all: PageEntry[], filter: PageFilter, site: HugoSite, translatable: (page: PageEntry) => boolean = () => true): PageEntry[] {
+export function filterPages(all: PageEntry[], filter: PageFilter, site: HugoSite, translatable: (page: PageEntry) => boolean = () => true, now = Date.now()): PageEntry[] {
+  const state = filter.draft === 'published' ? 'live' : filter.draft
   const text = fold(filter.text.trim())
   const tag = fold(filter.tag)
   const translated = new Set(all.filter((p) => p.language === filter.missingLanguage).map((p) => p.translationKey))
@@ -123,7 +144,7 @@ export function filterPages(all: PageEntry[], filter: PageFilter, site: HugoSite
       (!text || fold(p.title).includes(text) || fold(p.path).includes(text))
       && (!filter.folder || (filter.folder === MAIN_SECTIONS ? inMainSections(p, site) : inFolder(p, filter.folder)))
       && (!filter.language || p.language === filter.language)
-      && (filter.draft === 'all' || p.draft === (filter.draft === 'draft'))
+      && (filter.draft === 'all' || pageState(p, site, now) === state)
       && (!tag || p.tags.some((t) => fold(t) === tag))
       && (!filter.from || (p.date !== null && p.date >= filter.from))
       && (!filter.to || (p.date !== null && p.date <= filter.to))

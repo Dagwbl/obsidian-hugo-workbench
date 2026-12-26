@@ -96,7 +96,11 @@ export class HugoCli {
   }
 
   async site(): Promise<HugoSite> {
-    return parseHugoConfig(await this.run(['config', '--format', 'json']))
+    const json = await this.run(['config', '--format', 'json'])
+    const site = parseHugoConfig(json)
+    const hooks = await findHooks(this.siteRoot, readConfig(json))
+    // A template of the site's own is free to do what it likes, so give it the benefit of the doubt.
+    return { ...site, renders: { ...site.renders, links: site.renders?.links || hooks.link, callouts: hooks.blockquote } }
   }
 
   async list(): Promise<HugoListRow[]> {
@@ -170,8 +174,10 @@ export function parseHugoList(csv: string): HugoListRow[] {
     return (row: string[]) => row[index] ?? ''
   }
   const path = column('path'), permalink = column('permalink'), kind = column('kind'), section = column('section')
+  const publishDate = column('publishDate'), expiryDate = column('expiryDate')
   return rows.filter((row) => path(row)).map((row) => ({
     path: path(row).replaceAll('\\', '/'), permalink: permalink(row), kind: kind(row), section: section(row),
+    publishDate: publishDate(row), expiryDate: expiryDate(row),
   }))
 }
 
@@ -187,25 +193,54 @@ interface RawConfig {
   contentdir?: string
   defaultcontentlanguage?: string
   mainsections?: string[] | null
+  buildfuture?: boolean
+  buildexpired?: boolean
+  themesdir?: string
+  markup?: { goldmark?: {
+    // "enabledefault" before 0.148.
+    renderhooks?: { link?: { useembedded?: string; enabledefault?: boolean } }
+    extensions?: { extras?: { mark?: { enable?: boolean } } | null }
+  } }
   languages?: Record<string, {
     label?: string; languagename?: string; weight?: number; contentdir?: string; disabled?: boolean
   }> | null
-  module?: { mounts?: RawMount[] | null } | null
+  module?: { mounts?: RawMount[] | null; imports?: { path?: string }[] | null } | null
 }
 
 function cleanDir(dir: string): string {
   return dir.replaceAll('\\', '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '')
 }
 
-export function parseHugoConfig(json: string): HugoSite {
-  let raw: RawConfig
+function readConfig(json: string): RawConfig {
   try {
-    raw = JSON.parse(json.slice(Math.max(0, json.search(/^\{/m)))) as RawConfig
+    return JSON.parse(json.slice(Math.max(0, json.search(/^\{/m)))) as RawConfig
   } catch {
     throw new Error('Hugo printed a config that cannot be read.')
   }
+}
+
+/** Whether the site or its themes bring templates for links and callouts. True as well when a theme is not here to look at. */
+async function findHooks(siteRoot: string, { module, themesdir }: RawConfig): Promise<{ link: boolean; blockquote: boolean }> {
+  const folders = (module?.mounts ?? []).filter((mount) => mount.source && mount.target?.startsWith('layouts')).map((mount) => node.path.resolve(siteRoot, mount.source!))
+  if (!folders.length) folders.push(node.path.join(siteRoot, 'layouts'))
+  let unknown = false
+  for (const { path } of module?.imports ?? []) {
+    if (!path) continue
+    const places = [node.path.resolve(siteRoot, themesdir || 'themes', path), node.path.join(siteRoot, '_vendor', path)]
+    const found = (await Promise.all(places.map((place) => node.fs.promises.stat(place).then(() => [place], () => [])))).flat()[0]
+    if (found) folders.push(node.path.join(found, 'layouts'))
+    else unknown = true
+  }
+  const files = (await Promise.all(folders.map((folder) => node.fs.promises.readdir(folder, { recursive: true }).catch(() => [])))).flat()
+  const has = (name: string) => unknown || files.some((file) => new RegExp(`(?:^|[\\\\/])_markup[\\\\/]render-${name}(?:[-.][^\\\\/]*)?$`).test(file))
+  return { link: has('link'), blockquote: has('blockquote') }
+}
+
+export function parseHugoConfig(json: string): HugoSite {
+  const raw = readConfig(json)
   const contentDir = cleanDir(raw.contentdir || 'content')
   const defaultLanguage = raw.defaultcontentlanguage || 'en'
+  const link = raw.markup?.goldmark?.renderhooks?.link
 
   // Recent versions leave languages.x.contentdir out and list it as a mount instead.
   const mounts = (raw.module?.mounts ?? []).filter((mount) => mount.source && mount.target === 'content')
@@ -233,6 +268,12 @@ export function parseHugoConfig(json: string): HugoSite {
     contentDir: languages.find((l) => l.key === defaultLanguage)?.contentDir ?? contentDir,
     defaultLanguage, languages,
     ...(raw.mainsections?.length ? { mainSections: raw.mainsections } : {}),
+    ...(raw.buildfuture ? { buildFuture: true } : {}),
+    ...(raw.buildexpired ? { buildExpired: true } : {}),
+    renders: {
+      links: link?.enabledefault === true || ['always', 'fallback'].includes(link?.useembedded ?? ''),
+      highlights: raw.markup?.goldmark?.extensions?.extras?.mark?.enable === true,
+    },
   }
 }
 

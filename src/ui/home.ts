@@ -56,7 +56,8 @@ export class HomeView extends ItemView {
         return
       }
       const lists = this.contentEl.createDiv({ cls: 'hwb-home-lists' })
-      this.renderList(lists, 'Drafts', { draft: 'draft' }, 'No drafts. Everything is published.')
+      this.renderList(lists, 'Drafts', { draft: 'draft' }, 'No drafts.')
+      this.renderList(lists, 'Scheduled', { draft: 'scheduled' }, '')
       this.renderList(lists, 'Recent posts', { draft: 'published' }, 'Nothing published yet.')
       this.renderActivity()
       this.renderCollections()
@@ -93,6 +94,7 @@ export class HomeView extends ItemView {
     const { store } = this.plugin
     const filter = { folder: store.site.mainSections ? MAIN_SECTIONS : '', ...change }
     const pages = withoutTranslations(filterPages(store.content.pages, { ...EMPTY_FILTER, ...filter }, store.site))
+    if (!pages.length && !empty) return
     const section = parent.createEl('section', { cls: 'hwb-home-section' })
     const head = section.createDiv({ cls: 'hwb-home-head' })
     head.createEl('h6', { text: name })

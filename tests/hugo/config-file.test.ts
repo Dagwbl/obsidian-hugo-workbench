@@ -19,7 +19,7 @@ const TOML = "baseURL = 'https://e.org/'\ndefaultContentLanguage = 'zh'\n[params
 describe('siteFromConfig', () => {
   it('reads languages, folders and sections', () => {
     const site = { baseUrl: 'https://e.org/', contentDir: 'content/zh', defaultLanguage: 'zh', mainSections: ['posts'], languages: [{ key: 'zh', label: '中文', weight: 1, contentDir: 'content/zh' }, { key: 'en', label: 'en', weight: 2, contentDir: 'content' }] }
-    expect(siteFromConfig({ 'hugo.toml': TOML })).toEqual(site)
+    expect(siteFromConfig({ 'hugo.toml': TOML })).toMatchObject(site)
   })
 
   it('reads split files, YAML and JSON', () => {

@@ -132,8 +132,8 @@ function report(done: string, check: string, problems: string[]) {
   new Notice(problems.length ? `${check}\n${problems.join('\n')}` : done, problems.length ? 0 : undefined)
 }
 
-/** Gives a page a folder of its own, for its images and other files. */
-export async function giveFolder(plugin: HugoWorkbenchPlugin, page: PageEntry) {
+/** Gives a page a folder of its own, for its images and other files. Returns what was renamed: nothing if it failed. */
+export async function giveFolder(plugin: HugoWorkbenchPlugin, page: PageEntry): Promise<Rename[]> {
   const { store } = plugin
   try {
     if (!store.cli || store.problem) throw new Error(store.problem ?? 'Still looking for Hugo. Try again in a moment.')
@@ -142,10 +142,13 @@ export async function giveFolder(plugin: HugoWorkbenchPlugin, page: PageEntry) {
     const versions = Object.values(existing).flatMap((path) => store.get(path) ?? [])
     const problem = bundleProblem(versions, store.all)
     if (problem) throw new Error(problem)
-    const problems = await relocate(plugin, versions, planBundle(versions), versions.some((p) => !p.draft))
+    const renames = planBundle(versions)
+    const problems = await relocate(plugin, versions, renames, versions.some((p) => !p.draft))
     report('The post has its own folder now. Files you put in it belong to the post.', 'The post has its own folder now, but check this:', problems)
+    return renames
   } catch (e) {
     new Notice(`Nothing was changed. ${messageOf(e)}`)
+    return []
   }
 }
 

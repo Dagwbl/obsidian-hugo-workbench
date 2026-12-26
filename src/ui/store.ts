@@ -2,14 +2,14 @@ import { Component, FileSystemAdapter, TFile } from 'obsidian'
 import type { TAbstractFile } from 'obsidian'
 import { splitContent } from '../core/collections'
 import { parseFrontMatter } from '../core/frontmatter'
-import { buildPage, inContent, translationStatus } from '../core/pages'
+import { buildPage, inContent, pageDates, translationStatus } from '../core/pages'
 import { findHugo, HugoCli, isOldHugo, OLDEST_HUGO } from '../hugo/cli'
 import { readSite } from '../hugo/config-file'
 import { findSite, SitePaths } from '../hugo/site-folder'
 import type HugoWorkbenchPlugin from '../main'
-import { ON_COMPUTER } from '../node'
+import { node, ON_COMPUTER } from '../node'
 import type { HugoListRow, HugoSite, PageEntry, TranslationStatus } from '../types'
-import { cleanDir, messageOf } from './util'
+import { cleanDir, messageOf, withAncestors } from './util'
 
 const LIST_DELAY = 2000
 const RELOAD_DELAY = 1000
@@ -158,9 +158,33 @@ export class PageStore extends Component {
     }
   }
 
-  toVault(sitePath: string): string | null { return this.paths ? this.paths.toVault(sitePath) : sitePath }
+  /** Vault path of the site, for a phone, where there are no paths outside the vault. */
+  siteFolder = ''
 
-  toSite(vaultPath: string): string | null { return this.paths ? this.paths.toSite(vaultPath) : vaultPath }
+  toVault(sitePath: string): string | null {
+    if (this.paths) return this.paths.toVault(sitePath)
+    return this.siteFolder ? `${this.siteFolder}/${sitePath}` : sitePath
+  }
+
+  toSite(vaultPath: string): string | null {
+    if (this.paths) return this.paths.toSite(vaultPath)
+    if (!this.siteFolder) return vaultPath
+    return vaultPath.startsWith(`${this.siteFolder}/`) ? vaultPath.slice(this.siteFolder.length + 1) : null
+  }
+
+  /** Whether the site publishes a file at this address. Files of themes are not known here. */
+  async isPublished(address: string): Promise<boolean> {
+    const { paths } = this
+    if (!ON_COMPUTER) {
+      const { vault } = this.plugin.app
+      // The vault may hold only the content folder. Then there is no telling, so do not call it broken.
+      const folder = vault.getFolderByPath(this.toVault('static') ?? '')
+      return !folder || [...['static', 'assets'].map((dir) => this.toVault(dir)), ...this.contentDirs].some((dir) => vault.getFileByPath(`${dir}/${address}`) !== null)
+    }
+    if (!paths || !address) return false
+    const places = ['static', 'assets', ...this.siteContentDirs].map((dir) => node.path.join(paths.siteRoot, dir, address))
+    return (await Promise.all(places.map((place) => node.fs.promises.access(place).then(() => true, () => false)))).includes(true)
+  }
 
   private async runList() {
     do {
@@ -178,7 +202,8 @@ export class PageStore extends Component {
         this.listProblem = `Hugo could not list the pages, so addresses may be missing or old. ${messageOf(e)}`
       }
       for (const [path, page] of this.pages) {
-        this.pages.set(path, { ...page, permalink: this.rows.get(path.normalize('NFC'))?.permalink || null })
+        const row = this.rows.get(path.normalize('NFC'))
+        this.pages.set(path, { ...page, permalink: row?.permalink || null, ...(row ? pageDates(row, {}) : {}) })
       }
       this.pagesChanged()
     } while (this.listAgain)
@@ -203,6 +228,9 @@ export class PageStore extends Component {
     this.connectProblem = problem
     const contentDir = vault.getFolderByPath('content') ? 'content' : ''
     this.site = site ?? { ...FALLBACK_SITE, contentDir, languages: FALLBACK_SITE.languages.map((l) => ({ ...l, contentDir })) }
+    // The site is the folder above its content folder, which may be split by language.
+    const above = withAncestors(this.site.contentDir).slice(0, -1).reverse()
+    this.siteFolder = above.find((dir) => ['static', 'archetypes', 'layouts', 'themes'].some((name) => vault.getFolderByPath(`${dir}/${name}`))) ?? (above.length === 1 && !vault.getFolderByPath('static') ? above[0]! : '')
   }
 
   private async connect(stale: () => boolean) {
@@ -222,7 +250,8 @@ export class PageStore extends Component {
       step = ''
       paths = new SitePaths(vaultRoot, await findSite(vaultRoot, settings.siteFolder))
       step = 'Hugo could not read this site\'s settings. '
-      const binary = await findHugo(settings.hugoPath)
+      const hugoPath = await this.plugin.adoptHugoPath()
+      const binary = await findHugo(hugoPath)
       if (binary) {
         cli = new HugoCli(binary, paths.siteRoot)
         version = await cli.version()
@@ -235,8 +264,8 @@ export class PageStore extends Component {
         site = paths.siteInVault(own)
       } else {
         const languages = settings.lastSite ? '' : 'the languages are unknown, and '
-        problem = settings.hugoPath
-          ? `Hugo was not found at ${settings.hugoPath}. Correct the Hugo path in the settings, or clear it to search automatically.`
+        problem = hugoPath
+          ? `Hugo was not found at ${hugoPath}. Correct the Hugo path in the settings, or clear it to search automatically.`
           : 'Hugo was not found. Install it, or set the Hugo path in the settings.'
         problem += ` Until then ${languages}there are no page addresses, new posts or preview.`
       }

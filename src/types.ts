@@ -9,6 +9,12 @@ export interface HugoSite {
   languages: LanguageInfo[]
   /** Top-level folders the site treats as its real content. Absent when Hugo names none. */
   mainSections?: string[]
+  /** What the site turns into HTML beyond plain Markdown. Absent, or a part of it, when that is not known. */
+  renders?: { links?: boolean; callouts?: boolean; highlights?: boolean }
+  /** The site publishes pages before their date. */
+  buildFuture?: boolean
+  /** The site keeps pages after they expire. */
+  buildExpired?: boolean
 }
 
 export type FrontMatterFormat = 'yaml' | 'toml' | 'json' | 'none'
@@ -23,7 +29,11 @@ export interface ParsedFrontMatter {
 }
 
 /** One row of `hugo list all`. */
-export interface HugoListRow { path: string; permalink: string; kind: string; section: string }
+export interface HugoListRow {
+  path: string; permalink: string; kind: string; section: string
+  /** With the site's timezone and front matter settings applied; "" when there is none. */
+  publishDate: string; expiryDate: string
+}
 
 export interface PageEntry {
   path: string
@@ -32,6 +42,9 @@ export interface PageEntry {
   /** YYYY-MM-DD, or null. */
   date: string | null
   draft: boolean
+  /** When it goes online and when it is taken off again, in milliseconds. Null is always. */
+  publishAt: number | null
+  expireAt: number | null
   tags: string[]
   /** Folder below the content dir, e.g. "posts/note"; "" at the root. For a bundle, the folder that holds it. */
   folder: string
@@ -50,6 +63,9 @@ export interface PageEntry {
   error?: string
 }
 
+/** Whether readers can see a page. */
+export type PageState = 'draft' | 'scheduled' | 'expired' | 'live'
+
 export interface TranslationStatus {
   /** language key -> path of the existing file. */
   existing: Record<string, string>
@@ -64,7 +80,7 @@ export interface PageFilter {
   /** Matches the folder and everything below it; "" is all, MAIN_SECTIONS the main sections. */
   folder: string
   language: string
-  draft: 'all' | 'draft' | 'published'
+  draft: 'all' | 'draft' | 'published' | 'scheduled' | 'expired'
   tag: string
   /** Inclusive YYYY-MM-DD bounds; "" is open. */
   from: string

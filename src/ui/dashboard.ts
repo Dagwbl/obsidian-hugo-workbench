@@ -7,7 +7,7 @@ import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
 import type { PageEntry, PageFilter } from '../types'
 import { openPage } from './actions'
-import { renderLanguageChips } from './chips'
+import { renderLanguageChips, renderState } from './chips'
 import { CollectionList } from './collections'
 import { giveFolder, MovePostModal } from './move'
 import { NewCollectionModal } from './new-collection'
@@ -100,7 +100,7 @@ export class DashboardView extends ItemView {
     this.addInput(bar, 'text', 'search', 'Title or path').addClass('hwb-search')
     // Stands in for the list on the left where there is no room for it.
     this.addSelect(bar, 'folder', 'Collection', () => this.folderOptions()).addClass('hwb-folder-select')
-    this.addSelect(bar, 'draft', 'Status', () => [['all', 'Drafts and published'], ['draft', 'Drafts'], ['published', 'Published']])
+    this.addSelect(bar, 'draft', 'Status', () => [['all', 'Any status'], ['draft', 'Drafts'], ['published', 'Published'], ['scheduled', 'Scheduled'], ['expired', 'Expired']])
     this.addSelect(bar, 'tag', 'Tag', () => [['', 'All tags'], ...unique(store.content.pages.flatMap((p) => p.tags))])
     this.addSelect(bar, 'language', 'Language', () => [['', 'All languages'], ...languages()], true)
     this.addSelect(bar, 'missingLanguage', 'Missing translation', () => [['', 'Any translations'], ...languages().map(([key, name]): Option => [key, `Missing ${name}`])], true)
@@ -286,7 +286,7 @@ export class DashboardView extends ItemView {
     row.createEl('td', { cls: 'hwb-folder', text: page.folder || '/' })
     row.createEl('td', { cls: 'hwb-date', text: page.date ?? 'No date' }).toggleClass('is-empty', !page.date)
     const status = row.createEl('td', { cls: 'hwb-status' })
-    if (page.draft) status.createSpan({ cls: 'hwb-badge', text: 'Draft' })
+    renderState(status, page, this.plugin.store.site)
     renderLanguageChips(row.createEl('td', { cls: 'hwb-languages' }), this.plugin, page, this.wantsTranslation(page))
   }
 

@@ -3,6 +3,7 @@ import type { SettingDefinitionGroup, SettingDefinitionRender } from 'obsidian'
 import { DEFAULT_NOTE_NAME, noteNameProblem } from '../core/folder-notes'
 import type { NoteType } from '../core/folder-notes'
 import { MAIN_SECTIONS } from '../core/pages'
+import type { ContentCheck } from '../core/content'
 import type { PostType } from '../core/post-types'
 import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
@@ -11,6 +12,7 @@ import { PostTypeModal } from './post-type'
 import { cleanDir } from './util'
 
 export interface WorkbenchSettings {
+  /** Only read by old versions of Obsidian, and to take over a path set before 0.3. Use plugin.hugoPath. */
   hugoPath: string
   /** Relative to the vault, or absolute. Empty: search in and around the vault. */
   siteFolder: string
@@ -20,6 +22,8 @@ export interface WorkbenchSettings {
   requiredFields: string[]
   titleMax: number
   descriptionMax: number
+  /** Checks of the text that are turned off. */
+  ignoredChecks: ContentCheck[]
   followActive: boolean
   filter: PageFilter
   postTypes: PostType[]
@@ -46,6 +50,14 @@ export const EMPTY_FILTER: PageFilter = { text: '', folder: MAIN_SECTIONS, langu
 /** Also used when the field is empty: without --renderToMemory, drafts reach the publish folder. */
 export const DEFAULT_SERVER_ARGS = '--renderToMemory --disableFastRender'
 
+const CONTENT_CHECKS: [check: ContentCheck, name: string, desc: string][] = [
+  ['comments', 'Find Obsidian comments', 'Text between %% signs, which is hidden in Obsidian but not on your site.'],
+  ['wikilinks', 'Find wikilinks and embeds', 'Such as [[note]] and ![[image.png]], which Hugo shows as text.'],
+  ['links', 'Find broken links and images', 'Links to notes and images that Hugo cannot find.'],
+  ['highlights', 'Find highlights', 'Such as ==text==, unless your site turns them on.'],
+  ['callouts', 'Find callouts', 'Such as > [!note], unless your theme has a template for them.'],
+]
+
 const DEFAULTS: WorkbenchSettings = {
   hugoPath: '',
   siteFolder: '',
@@ -54,6 +66,7 @@ const DEFAULTS: WorkbenchSettings = {
   requiredFields: ['title', 'date'],
   titleMax: 60,
   descriptionMax: 160,
+  ignoredChecks: [],
   followActive: true,
   filter: EMPTY_FILTER,
   postTypes: [],
@@ -92,9 +105,9 @@ export class WorkbenchSettingTab extends PluginSettingTab {
           // Languages and folders of the previous site say nothing about this one.
           settings.lastSite = null
         }, () => `${store.paths ? `Using ${store.paths.siteRoot}. ` : ''}The folder with your Hugo config file, from the vault or as a full path. Leave empty to look in and around the vault.`),
-        this.connection('Hugo path', () => settings.hugoPath, (value) => { settings.hugoPath = value }, () => {
+        this.connection('Hugo path', () => this.plugin.hugoPath, (value) => { this.plugin.hugoPath = value }, () => {
           const found = store.cli ? `Using ${store.version ?? 'Hugo'} at ${store.cli.binary}.` : ''
-          return [found, store.problem].filter(Boolean).join(' ') || 'Leave empty to look in the usual places.'
+          return [found, store.problem].filter(Boolean).join(' ') || `Leave empty to look in the usual places.${requireApiVersion('1.8.7') ? ' Each computer keeps its own path.' : ''}`
         }),
         this.text('Server arguments', 'Added to "hugo server -D -F" the next time the server starts. Leave empty for the default. Keep --renderToMemory: without it, drafts are written to the folder your site is published from.', () => settings.serverArgs, (value) => {
           settings.serverArgs = value
@@ -156,6 +169,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
           }),
           this.limit('Longest title', 'titleMax'),
           this.limit('Longest description', 'descriptionMax'),
+          ...CONTENT_CHECKS.map((check) => this.contentCheck(...check)),
         ],
       },
     ]
@@ -287,9 +301,31 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     void this.plugin.saveSettings()
     this.plugin.registerPostTypes()
     this.plugin.store.emit()
+    this.refresh()
+  }
+
+  /** Shows the settings as they are now, if the page is open. */
+  refresh() {
+    if (!this.containerEl.isShown()) return
     // Before Obsidian 1.13 there is no update().
     if (requireApiVersion('1.13.0')) this.update()
     else this.drawPage()
+  }
+
+  private contentCheck(check: ContentCheck, name: string, desc: string): SettingDefinitionRender {
+    const { settings } = this.plugin
+    return {
+      name, desc,
+      render: (setting) => {
+        setting.addToggle((toggle) => {
+          toggle.toggleEl.setAttribute('aria-label', name)
+          toggle.setValue(!settings.ignoredChecks.includes(check)).onChange((on) => {
+            settings.ignoredChecks = [...settings.ignoredChecks.filter((c) => c !== check), ...(on ? [] : [check])]
+            this.checksChanged()
+          })
+        })
+      },
+    }
   }
 
   private limit(name: string, key: 'titleMax' | 'descriptionMax'): SettingDefinitionRender {
