@@ -137,7 +137,7 @@ export function expectsTranslation(page: PageEntry, folders: string[], site: Hug
 export function filterPages(all: PageEntry[], filter: PageFilter, site: HugoSite, translatable: (page: PageEntry) => boolean = () => true, now = Date.now()): PageEntry[] {
   const state = filter.draft === 'published' ? 'live' : filter.draft
   const text = fold(filter.text.trim())
-  const tag = fold(filter.tag)
+  const tags = filter.tags.map(fold)
   const translated = new Set(all.filter((p) => p.language === filter.missingLanguage).map((p) => p.translationKey))
   return all
     .filter((p) =>
@@ -145,7 +145,7 @@ export function filterPages(all: PageEntry[], filter: PageFilter, site: HugoSite
       && (!filter.folder || (filter.folder === MAIN_SECTIONS ? inMainSections(p, site) : inFolder(p, filter.folder)))
       && (!filter.language || p.language === filter.language)
       && (filter.draft === 'all' || pageState(p, site, now) === state)
-      && (!tag || p.tags.some((t) => fold(t) === tag))
+      && tags.every((tag) => p.tags.some((t) => fold(t) === tag))
       && (!filter.from || (p.date !== null && p.date >= filter.from))
       && (!filter.to || (p.date !== null && p.date <= filter.to))
       && (!filter.missingLanguage || (translatable(p) && !translated.has(p.translationKey))))

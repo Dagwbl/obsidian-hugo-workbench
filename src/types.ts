@@ -81,7 +81,8 @@ export interface PageFilter {
   folder: string
   language: string
   draft: 'all' | 'draft' | 'published' | 'scheduled' | 'expired'
-  tag: string
+  /** Only pages with all of these. */
+  tags: string[]
   /** Inclusive YYYY-MM-DD bounds; "" is open. */
   from: string
   to: string

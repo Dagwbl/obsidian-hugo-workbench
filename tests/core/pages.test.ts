@@ -7,7 +7,7 @@ const site: HugoSite = { baseUrl: 'https://h.io/', contentDir: 'content', defaul
 const dirs: HugoSite = { ...site, contentDir: 'content/en', languages: [lang('en', 1, 'content/en'), lang('zh', 2, 'content/zh')] }
 const nested: HugoSite = { ...site, languages: [lang('en', 1), lang('zh', 2, 'content/zh')] }
 const page = (path: string, inner = '', s = site) => buildPage(path, `---\n${inner}\n---\n`, s)
-const none: PageFilter = { text: '', folder: '', language: '', draft: 'all', tag: '', from: '', to: '', missingLanguage: '' }
+const none: PageFilter = { text: '', folder: '', language: '', draft: 'all', tags: [], from: '', to: '', missingLanguage: '' }
 
 describe('buildPage', () => {
   it('fills every field', () => {
@@ -87,7 +87,7 @@ describe('filterPages', () => {
     [{}, ['posts/note/b.zh', 'posts2/c.zh', 'posts/a', 'posts/note/b']],
     [{ text: ' OLD ' }, ['posts/a']], [{ text: 'NOTE/' }, ['posts/note/b.zh', 'posts/note/b']], [{ text: 'caf\u00e9' }, ['posts2/c.zh']],
     [{ folder: 'posts' }, ['posts/note/b.zh', 'posts/a', 'posts/note/b']], [{ language: 'zh' }, ['posts/note/b.zh', 'posts2/c.zh']],
-    [{ draft: 'draft' }, ['posts/note/b']], [{ draft: 'published', language: 'en' }, ['posts/a']], [{ tag: 'go' }, ['posts/a']],
+    [{ draft: 'draft' }, ['posts/note/b']], [{ draft: 'published', language: 'en' }, ['posts/a']], [{ tags: ['go'] }, ['posts/a']], [{ tags: ['go', 'nothing'] }, []],
     [{ from: '2024-01-01', to: '2025-01-01' }, ['posts2/c.zh', 'posts/a']], [{ missingLanguage: 'zh' }, ['posts/a']], [{ missingLanguage: 'en' }, ['posts2/c.zh']],
   ])('%j', (filter, expected) => expect(names(filter)).toEqual(expected))
 
@@ -102,7 +102,7 @@ describe('main sections', () => {
   const sections: HugoSite = { ...site, mainSections: ['posts', 'letter'] }
   const paths = ['content/posts/note/a.md', 'content/letter/b.md', 'content/diary/2025/c.md', 'content/posts2/d.md', 'content/about.md']
   const all = paths.map((path) => buildPage(path, '', site))
-  const any = { text: '', folder: '', language: '', draft: 'all', tag: '', from: '', to: '', missingLanguage: '' } as const
+  const any = { text: '', folder: '', language: '', draft: 'all', tags: [] as string[], from: '', to: '', missingLanguage: '' } as const
   const names = (filter: Partial<PageFilter>, s = sections, offered?: (p: PageEntry) => boolean) =>
     filterPages(all, { ...any, ...filter }, s, offered).map((p) => p.path).sort()
 

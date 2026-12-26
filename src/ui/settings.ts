@@ -56,7 +56,7 @@ export interface WorkbenchSettings {
 export type FolderStyle = keyof typeof FOLDER_STYLES
 const FOLDER_STYLES = { underline: 'Underline', bold: 'Bold', italic: 'Italic', 'bold-italic': 'Bold italic', none: 'Like other folders' }
 
-export const EMPTY_FILTER: PageFilter = { text: '', folder: MAIN_SECTIONS, language: '', draft: 'all', tag: '', from: '', to: '', missingLanguage: '' }
+export const EMPTY_FILTER: PageFilter = { text: '', folder: MAIN_SECTIONS, language: '', draft: 'all', tags: [], from: '', to: '', missingLanguage: '' }
 
 /** Also used when the field is empty: without --renderToMemory, drafts reach the publish folder. */
 export const DEFAULT_SERVER_ARGS = '--renderToMemory --disableFastRender'
@@ -129,7 +129,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
       {
         type: 'group',
         items: [
-          this.toggle('Open home at startup', 'Show the Hugo home page when this vault opens.', 'homeAtStartup'),
+          this.toggle('Open home at startup', 'Show your posts when this vault opens.', 'homeAtStartup'),
           this.folderNotesPage(),
         ],
       },
