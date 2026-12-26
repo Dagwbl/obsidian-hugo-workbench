@@ -62,6 +62,10 @@ export function buildPage(path: string, text: string, site: HugoSite, row?: Hugo
   }
 }
 
+/** Whether a Markdown file is in one of the site's content folders. */
+export const inContent = (path: string, site: HugoSite) =>
+  /\.md$/i.test(path) && [site.contentDir, ...site.languages.map((l) => l.contentDir)].some((dir) => isInside(path, cleanDir(dir)))
+
 /** Path below the content folder that holds it. */
 export const contentRelative = (path: string, site: HugoSite) => locate(path, site).relative
 
