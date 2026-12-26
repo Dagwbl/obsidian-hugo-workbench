@@ -7,6 +7,7 @@ import { NewCollectionModal } from './ui/new-collection'
 import { NewPostModal } from './ui/new-post'
 import { AddEntryModal, startPost } from './ui/post-type'
 import { HOME_VIEW, HomeView } from './ui/home'
+import { NEW_OVERVIEW } from './ui/overview'
 import { PREVIEW_VIEW, PreviewView } from './ui/preview'
 import { PublishModal } from './ui/publish'
 import { ServerHost } from './ui/server-host'
@@ -60,6 +61,14 @@ export default class HugoWorkbenchPlugin extends Plugin {
         const note = file && this.folderNotes.noteAbove(file)
         if (note && !checking) void this.app.workspace.getLeaf().openFile(note)
         return !!note
+      },
+    })
+
+    this.addCommand({
+      id: 'insert-folder-overview', name: 'Insert folder overview',
+      editorCheckCallback: (checking, editor) => {
+        if (!checking) editor.replaceSelection(NEW_OVERVIEW)
+        return this.settings.folderNotes
       },
     })
 

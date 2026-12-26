@@ -231,6 +231,7 @@ textarea.hwb-entry { width: 100%; resize: vertical; }
 
 /* Folder notes, in Obsidian's file explorer */
 .hwb-has-folder-note .nav-folder-title-content { text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
+.hwb-overview ul { margin-block: 0; }
 .nav-file-title.hwb-hidden-folder-note { display: none; }
 .nav-folder-title.hwb-active-folder-note { background-color: var(--nav-item-background-active); color: var(--nav-item-color-active); }
 
