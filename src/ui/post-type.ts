@@ -133,7 +133,7 @@ export class PostTypeModal extends Modal {
     this.exampleEl = contentEl.createDiv({ cls: 'hwb-path-preview', attr: { 'aria-live': 'polite' } })
     this.errorEl = contentEl.createDiv({ cls: 'hwb-error', attr: { role: 'alert' } })
     const buttons = contentEl.createDiv({ cls: 'modal-button-container' })
-    if (this.type) new ButtonComponent(buttons).setButtonText('Delete').setClass('mod-warning').onClick(() => this.finish(null)).setTooltip('Your posts are not touched')
+    if (this.type) new ButtonComponent(buttons).setButtonText('Delete').setClass('mod-warning').onClick(() => this.finish(null)).setTooltip('Delete this post type. Your posts are not touched')
     this.saveButton = new ButtonComponent(buttons).setButtonText('Save').setCta().onClick(() => this.finish({
       ...draft, name: draft.name.trim(), id: draft.id || newTypeId(draft.name, plugin.settings.postTypes.map((t) => t.id)),
     }))
