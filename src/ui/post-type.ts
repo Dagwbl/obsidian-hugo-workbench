@@ -76,7 +76,7 @@ export class AddEntryModal extends Modal {
       }
     }
     add.onClick(() => void submit())
-    input.addEventListener('input', () => add.setDisabled(busy || !input.value.trim()))
+    input.addEventListener('input', () => { add.setDisabled(busy || !input.value.trim()) })
     input.addEventListener('keydown', (evt) => {
       if (evt.key !== 'Enter' || !(evt.metaKey || evt.ctrlKey) || evt.isComposing) return
       evt.preventDefault()
