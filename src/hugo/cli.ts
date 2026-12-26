@@ -231,7 +231,10 @@ export function parseHugoConfig(json: string): HugoSite {
     languages.push({ key: defaultLanguage, label: defaultLanguage, weight: 0, contentDir: cleanDir(dirFor(defaultLanguage)) })
   }
   return {
-    baseUrl: raw.baseurl ?? '', contentDir, defaultLanguage, languages,
+    baseUrl: raw.baseurl ?? '',
+    // Older versions report another language's folder as the main one.
+    contentDir: languages.find((l) => l.key === defaultLanguage)?.contentDir ?? contentDir,
+    defaultLanguage, languages,
     ...(raw.mainsections?.length ? { mainSections: raw.mainsections } : {}),
   }
 }
