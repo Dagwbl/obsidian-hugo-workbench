@@ -1,10 +1,12 @@
 import { Keymap, MarkdownView, Notice } from 'obsidian'
 import type { App, TFile, UserEvent } from 'obsidian'
 import { getField, parseFrontMatter, setFrontMatterValue, translationSkeleton } from '../core/frontmatter'
-import { translationPath } from '../core/pages'
+import { newPageText, titleFromName } from '../core/new-page'
+import { contentRelative, translationPath } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
+import { ON_COMPUTER } from '../node'
 import type { PageEntry } from '../types'
-import { messageOf } from './util'
+import { formatDay, messageOf } from './util'
 
 /** Opens a page, reusing its tab when it already has one. */
 export async function openPage(app: App, path: string, evt?: UserEvent) {
@@ -70,12 +72,44 @@ export async function createTranslation(plugin: HugoWorkbenchPlugin, page: PageE
   }
 }
 
+/** Whether the site writes its front matter in TOML, going by one of its pages. */
+export async function usesToml({ app, store }: HugoWorkbenchPlugin): Promise<boolean> {
+  const { collections, pages } = store.content
+  const example = app.vault.getFileByPath((collections[0] ?? pages[0])?.path ?? '')
+  return !!example && parseFrontMatter(await app.vault.cachedRead(example)).format === 'toml'
+}
+
+/** The archetype Hugo would take, if the vault has it. */
+async function readArchetype({ app, store }: HugoWorkbenchPlugin, path: string, archetype: string): Promise<string | null> {
+  const relative = contentRelative(path, store.site)
+  const kind = archetype || (relative.includes('/') ? relative.slice(0, relative.indexOf('/')) : '')
+  for (const name of [kind, 'default'].filter(Boolean)) {
+    const file = app.vault.getFileByPath(store.toVault(`archetypes/${name}.md`) ?? '')
+    if (file) return app.vault.cachedRead(file)
+  }
+  return null
+}
+
+async function createWithoutHugo(plugin: HugoWorkbenchPlugin, path: string, archetype: string, title: string): Promise<TFile> {
+  const { app } = plugin
+  if (await app.vault.adapter.exists(path)) throw new Error(`${path} already exists.`)
+  const { translationKey } = plugin.store.build(path, '')
+  const name = translationKey.replace(/\/index$/, '').split('/').pop() ?? ''
+  const date = formatDay(undefined, 'YYYY-MM-DDTHH:mm:ssZ')
+  const text = newPageText(await readArchetype(plugin, path, archetype), await usesToml(plugin), { title: title || titleFromName(name), name, date })
+  await createParent(app, path)
+  return app.vault.create(path, text)
+}
+
 /** Creates a page from its archetype and gives it a title. Rejects when Hugo could not create it. */
 export async function createPage(plugin: HugoWorkbenchPlugin, path: string, archetype: string, title = ''): Promise<TFile> {
   const { app, store } = plugin
-  if (!store.cli) throw new Error(store.problem ?? 'Still looking for Hugo. Try again in a moment.')
-  await store.cli.newContent(store.toSite(path) ?? path, archetype)
-  const file = await waitForFile(app, path)
+  let file: TFile
+  if (ON_COMPUTER) {
+    if (!store.cli) throw new Error(store.problem ?? 'Still looking for Hugo. Try again in a moment.')
+    await store.cli.newContent(store.toSite(path) ?? path, archetype)
+    file = await waitForFile(app, path)
+  } else file = await createWithoutHugo(plugin, path, archetype, title)
   if (title) {
     const { data, format } = parseFrontMatter(await app.vault.read(file))
     if (getField(data, 'title') !== title) {

@@ -1,9 +1,12 @@
 import { debounce, PluginSettingTab, requireApiVersion, Setting } from 'obsidian'
 import type { SettingDefinitionGroup, SettingDefinitionRender } from 'obsidian'
+import { DEFAULT_NOTE_NAME, noteNameProblem } from '../core/folder-notes'
+import type { NoteType } from '../core/folder-notes'
 import { MAIN_SECTIONS } from '../core/pages'
 import type { ContentCheck } from '../core/content'
 import type { PostType } from '../core/post-types'
 import type HugoWorkbenchPlugin from '../main'
+import { ON_COMPUTER } from '../node'
 import type { HugoSite, PageFilter } from '../types'
 import { PostTypeModal } from './post-type'
 import { cleanDir } from './util'
@@ -27,8 +30,15 @@ export interface WorkbenchSettings {
   homeAtStartup: boolean
   /** Clicking a folder in the file explorer opens its note. */
   folderNotes: boolean
-  /** Only while folderNotes is on. */
+  /** Only while folderNotes is on, like the rest. */
   hideFolderNotes: boolean
+  folderNoteName: string
+  folderNotesBeside: boolean
+  folderNoteType: NoteType
+  /** Path of a note to start new ones from. Empty: none. */
+  folderNoteTemplate: string
+  autoFolderNotes: boolean
+  excludedFolders: string[]
   /** Folders shown open in the collection list. Null until one is opened or closed: the main sections. */
   openCollections: string[] | null
   /** Last settings read from Hugo, so languages are still known when Hugo is not available. */
@@ -63,6 +73,12 @@ const DEFAULTS: WorkbenchSettings = {
   homeAtStartup: false,
   folderNotes: false,
   hideFolderNotes: true,
+  folderNoteName: DEFAULT_NOTE_NAME,
+  folderNotesBeside: false,
+  folderNoteType: 'md',
+  folderNoteTemplate: '',
+  autoFolderNotes: false,
+  excludedFolders: [],
   openCollections: null,
   lastSite: null,
 }
@@ -81,20 +97,23 @@ export class WorkbenchSettingTab extends PluginSettingTab {
   getSettingDefinitions(): (SettingDefinitionRender | SettingDefinitionGroup)[] {
     const { settings, store } = this.plugin
     const main = store.site.mainSections
+    const notesChanged = () => this.plugin.folderNotes.settingsChanged()
     return [
-      this.connection('Site folder', () => settings.siteFolder, (value) => {
-        settings.siteFolder = value
-        // Languages and folders of the previous site say nothing about this one.
-        settings.lastSite = null
-      }, () => `${store.paths ? `Using ${store.paths.siteRoot}. ` : ''}The folder with your Hugo config file, from the vault or as a full path. Leave empty to look in and around the vault.`),
-      this.connection('Hugo path', () => this.plugin.hugoPath, (value) => { this.plugin.hugoPath = value }, () => {
-        const found = store.cli ? `Using ${store.version ?? 'Hugo'} at ${store.cli.binary}.` : ''
-        return [found, store.problem].filter(Boolean).join(' ') || `Leave empty to look in the usual places.${requireApiVersion('1.8.7') ? ' Each computer keeps its own path.' : ''}`
-      }),
-      this.text('Server arguments', 'Added to "hugo server -D -F" the next time the server starts. Leave empty for the default. Keep --renderToMemory: without it, drafts are written to the folder your site is published from.', () => settings.serverArgs, (value) => {
-        settings.serverArgs = value
-        void this.plugin.saveSettings()
-      }, DEFAULT_SERVER_ARGS),
+      ...(ON_COMPUTER ? [
+        this.connection('Site folder', () => settings.siteFolder, (value) => {
+          settings.siteFolder = value
+          // Languages and folders of the previous site say nothing about this one.
+          settings.lastSite = null
+        }, () => `${store.paths ? `Using ${store.paths.siteRoot}. ` : ''}The folder with your Hugo config file, from the vault or as a full path. Leave empty to look in and around the vault.`),
+        this.connection('Hugo path', () => this.plugin.hugoPath, (value) => { this.plugin.hugoPath = value }, () => {
+          const found = store.cli ? `Using ${store.version ?? 'Hugo'} at ${store.cli.binary}.` : ''
+          return [found, store.problem].filter(Boolean).join(' ') || `Leave empty to look in the usual places.${requireApiVersion('1.8.7') ? ' Each computer keeps its own path.' : ''}`
+        }),
+        this.text('Server arguments', 'Added to "hugo server -D -F" the next time the server starts. Leave empty for the default. Keep --renderToMemory: without it, drafts are written to the folder your site is published from.', () => settings.serverArgs, (value) => {
+          settings.serverArgs = value
+          void this.plugin.saveSettings()
+        }, DEFAULT_SERVER_ARGS),
+      ] : []),
       this.text('Translated folders', `Where the dashboard points out missing translations, separated by commas. Leave empty for ${main ? `the main sections of your site (${main.join(', ')})` : 'all folders'}, or enter * for all folders.`, () => settings.translatedFolders.join(', '), (value) => {
         settings.translatedFolders = value.split(',').map(cleanDir).filter(Boolean)
         this.checksChanged()
@@ -104,8 +123,29 @@ export class WorkbenchSettingTab extends PluginSettingTab {
         type: 'group',
         heading: 'Folder notes',
         items: [
-          this.toggle('Open folder notes', 'Click a folder in the file explorer to open its index.md or _index.md, or outside your site the note named like the folder. Turn off other folder note plugins first.', 'folderNotes', () => this.plugin.folderNotes.refresh()),
-          this.toggle('Hide folder notes', 'Leave the note out of the file explorer when its folder opens it.', 'hideFolderNotes', () => this.plugin.folderNotes.refresh()),
+          this.toggle('Open folder notes', 'Click a folder to open its note. In your site, that is its index.md or _index.md if it has one. Turn off other folder note plugins first.', 'folderNotes', notesChanged),
+          this.toggle('Hide folder notes', 'Leave the note out of the file explorer when its folder opens it.', 'hideFolderNotes', notesChanged),
+          this.text('Note name', 'What the note of a folder is called. {{folder_name}} is the name of the folder. You can also use one name for all, such as README.', () => settings.folderNoteName, (value) => {
+              if (noteNameProblem(value)) return
+              settings.folderNoteName = value.trim() || DEFAULT_NOTE_NAME
+              void this.plugin.saveSettings()
+              notesChanged()
+            }, DEFAULT_NOTE_NAME),
+          this.choice('Note location', 'Notes beside their folder need {{folder_name}} in their name. Index files are always in the folder.', { inside: 'In the folder', beside: 'Beside the folder' }, () => (settings.folderNotesBeside ? 'beside' : 'inside'), (value) => {
+            settings.folderNotesBeside = value === 'beside'
+            notesChanged()
+          }),
+          this.choice('New note type', 'All three open when you click a folder. Index files are always Markdown.', { md: 'Markdown', canvas: 'Canvas', ...(requireApiVersion('1.9.10') ? { base: 'Base' } : {}) }, () => settings.folderNoteType, (value) => { settings.folderNoteType = value as NoteType }),
+          this.text('Note template', 'A note to copy into new folder notes outside your site, such as Templates/Folder. It can use {{title}}, {{date}} and {{time}}, or Templater.', () => settings.folderNoteTemplate, (value) => {
+            settings.folderNoteTemplate = value.trim()
+            void this.plugin.saveSettings()
+          }),
+          this.toggle('Create notes automatically', 'Give a folder a note when you make it in the file explorer. Not in your site, where you choose between a post and a collection.', 'autoFolderNotes'),
+          this.text('Excluded folders', 'Folders without a note, with everything in them, separated by commas. * stands for any text, as in */attachments.', () => settings.excludedFolders.join(', '), (value) => {
+            settings.excludedFolders = value.split(',').map(cleanDir).filter(Boolean)
+            void this.plugin.saveSettings()
+            notesChanged()
+          }),
         ],
       },
       {
@@ -177,7 +217,23 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     }
   }
 
-  private toggle(name: string, desc: string, key: 'homeAtStartup' | 'folderNotes' | 'hideFolderNotes', changed?: () => void): SettingDefinitionRender {
+  private choice(name: string, desc: string, options: Record<string, string>, value: () => string, change: (value: string) => void): SettingDefinitionRender {
+    return {
+      name,
+      desc,
+      render: (setting) => {
+        setting.addDropdown((dropdown) => {
+          dropdown.selectEl.setAttribute('aria-label', name)
+          dropdown.addOptions(options).setValue(value()).onChange((picked) => {
+            change(picked)
+            void this.plugin.saveSettings()
+          })
+        })
+      },
+    }
+  }
+
+  private toggle(name: string, desc: string, key: 'homeAtStartup' | 'folderNotes' | 'hideFolderNotes' | 'autoFolderNotes', changed?: () => void): SettingDefinitionRender {
     const { settings } = this.plugin
     return {
       name,

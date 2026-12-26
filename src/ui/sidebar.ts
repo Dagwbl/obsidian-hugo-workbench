@@ -6,6 +6,7 @@ import { pageState } from '../core/pages'
 import type { ContentProblem } from '../core/content'
 import { asText, getField, parseFrontMatter } from '../core/frontmatter'
 import type HugoWorkbenchPlugin from '../main'
+import { ON_COMPUTER } from '../node'
 import type { CheckResult, PageEntry, ParsedFrontMatter } from '../types'
 import { editValue } from './actions'
 import { renderLanguageChips, stateNote } from './chips'
@@ -114,7 +115,7 @@ export class SidebarView extends ItemView {
 
     this.renderDraft(page, !!locked)
     this.renderSlug(page, fm, !!locked)
-    this.renderUrl(page)
+    if (ON_COMPUTER) this.renderUrl(page)
 
     // Not for a Markdown file that is part of another post.
     if (this.plugin.store.content.pages.some((p) => p.path === page.path)) this.renderCollection(page)
@@ -138,6 +139,7 @@ export class SidebarView extends ItemView {
     const { site, content } = this.plugin.store
     const title = collectionPage(content.collections.filter((c) => c.folder === page.folder), page.language, site)?.title
     row.createSpan({ cls: 'hwb-url', text: title ?? (page.folder || 'Top of the site'), title: page.folder || '/' })
+    if (!ON_COMPUTER) return
     row.createEl('button', { text: 'Move…', attr: { type: 'button', 'data-focus-key': 'move' } })
       .addEventListener('click', () => new MovePostModal(this.plugin, page).open())
   }

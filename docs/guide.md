@@ -46,19 +46,48 @@ A warning sign marks a folder that Hugo gives no page, although its neighbours h
 
 Turn on **Open folder notes** in the settings, and a click on a folder in Obsidian's file explorer opens the note of that folder. This replaces a separate folder note plugin, so turn that one off first: with both on, they compete for the same click.
 
-| Where | The folder's note |
-|---|---|
-| In your content folder | `index.md` or `_index.md`, in the default language if there is one |
-| Anywhere else in the vault | The note named like the folder, such as `Ideas/Ideas.md` |
+In your content folder, a folder's note is its `index.md` or `_index.md`, in the default language if there is one. Everywhere else, and in content folders without an index file, it is the note with the name you set, such as `Ideas/Ideas.md`.
 
 - Folders with a note are underlined. The note itself is left out of the list, unless you turn off **Hide folder notes**. Other languages stay listed.
 - A click also unfolds a closed folder. To fold it, click the arrow.
 - Ctrl-click (Cmd on a Mac) or middle-click opens the note in a new tab.
 - A folder in the path above a note opens its note too.
 - The tab of a folder note shows the name of the folder, as every index file has the same name.
-- To give a folder a note, Ctrl-click it (Cmd on a Mac), or right-click it and choose **Create folder note**.
-- Outside your content folder, the note and its folder are renamed together, whichever one you rename.
+- To give a folder a note, Ctrl-click it (Cmd on a Mac), or right-click it and choose **Create folder note**. The same menu can delete the note.
+- A note is renamed along with its folder. Outside your content folder, a folder is also renamed along with its note.
 - The command **Open note of this folder** goes from a note to the note of its folder, and from there to the folder above.
+
+| Setting | Default | Notes |
+|---|---|---|
+| Note name | `{{folder_name}}` | Can have text around it, or be one name for all folders, such as `README`. |
+| Note location | In the folder | Or beside it, as in `Ideas.md` next to `Ideas`. |
+| New note type | Markdown | Or a canvas or base. All three open from their folder. |
+| Note template | None | Fills in `{{title}}`, `{{date}}` and `{{time}}`. With the Templater plugin on, its commands work too. |
+| Create notes automatically | Off | For folders you make in the file explorer, outside your content folder. Folders that arrive by sync are left alone. |
+| Excluded folders | None | With everything in them. `*` is any text, as in `*/attachments`. |
+
+### Overviews
+
+**Insert folder overview** adds a list of what is in a folder. It stays up to date by itself.
+
+````markdown
+```folder-overview
+folderPath: ""
+depth: 3
+includeTypes: [folder, markdown]
+sortBy: name
+sortByAsc: true
+```
+````
+
+An empty `folderPath` is the folder of the note. `includeTypes` can also have `canvas`, `base`, `pdf`, `image`, `audio`, `video`, `other` or `all`; `sortBy` can be `created` or `modified`. `title` with `showTitle: true`, `showEmptyFolders` and `showFolderNotes` work as well. Blocks made by the Folder notes plugin keep working, always as a list. Overviews are for Obsidian only: on your site, the block shows as text.
+
+## Phones and tablets
+
+There is no Hugo or Git on a phone or tablet, so the preview, publishing, moving posts and page addresses are left out. The rest works, including the checks of your text, the home page, the dashboard, post types and folder notes.
+
+- The languages and folders of your site come from your computer, if you sync the plugin's settings. Otherwise they are read from the Hugo config file, if it is in the vault. Settings from a theme are not known then.
+- New posts use your archetype if it is in the vault and only uses the date, the filename and a title made from it. Otherwise they start with a title, a date and `draft: true`.
 
 ## What looks different on your site
 
@@ -100,7 +129,7 @@ If the remote changed the same lines as you, the merge is undone and your commit
 | Translated folders | Your `mainSections` | Where the dashboard points out missing translations. `*` means everywhere. |
 | Open home at startup | Off | Shows the home page when the vault opens. |
 | Open folder notes | Off | See [above](#folder-notes). |
-| Hide folder notes | On | Only when folder notes are on. |
+| Hide folder notes | On | Only when folder notes are on. The other folder note settings are [above](#folder-notes) too. |
 | Post types | None | See [above](#home-page-and-post-types). |
 | Required fields | `title, date` | A missing one is shown as a problem. |
 | Longest title | 60 | Chinese, Japanese and Korean characters count as two. |

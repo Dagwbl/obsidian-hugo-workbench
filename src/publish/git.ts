@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { node } from '../node'
 import { findProgram, toolEnv } from '../hugo/cli'
 
 export interface Change {
@@ -111,9 +111,9 @@ function run(binary: string, cwd: string, args: string[], input = ''): Promise<s
       // There is no terminal to answer in, so fail instead of waiting forever.
       GIT_TERMINAL_PROMPT: '0',
       GIT_EDITOR: 'true',
-      GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
+      GIT_SSH_COMMAND: node.process.env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
     }
-    const child = execFile(binary, args, { cwd, env, encoding: 'utf8', maxBuffer: Infinity, windowsHide: true }, (error, stdout, stderr) => {
+    const child = node.childProcess.execFile(binary, args, { cwd, env, encoding: 'utf8', maxBuffer: Infinity, windowsHide: true }, (error, stdout, stderr) => {
       if (error) reject(new Error(stderr.trim() || stdout.trim() || error.message))
       else resolve(stdout)
     })

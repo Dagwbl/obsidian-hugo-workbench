@@ -3,12 +3,14 @@ import { findHugo } from './hugo/cli'
 import type { PageEntry, PageFilter } from './types'
 import { FixContentModal } from './ui/content'
 import { DASHBOARD_VIEW, DashboardView } from './ui/dashboard'
+import { loadNode, ON_COMPUTER } from './node'
 import { FolderNotes } from './ui/folder-notes'
 import { giveFolder, MovePostModal } from './ui/move'
 import { NewCollectionModal } from './ui/new-collection'
 import { NewPostModal } from './ui/new-post'
 import { AddEntryModal, startPost } from './ui/post-type'
 import { HOME_VIEW, HomeView } from './ui/home'
+import { NEW_OVERVIEW } from './ui/overview'
 import { PREVIEW_VIEW, PreviewView } from './ui/preview'
 import { PublishModal } from './ui/publish'
 import { ServerHost } from './ui/server-host'
@@ -30,6 +32,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
   private settingTab!: WorkbenchSettingTab
 
   async onload() {
+    await loadNode()
     this.settings = mergeSettings(await this.loadData() as Partial<WorkbenchSettings> | null)
     this.store = this.addChild(new PageStore(this))
     this.server = new ServerHost(this)
@@ -42,7 +45,6 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, this))
     this.registerView(DASHBOARD_VIEW, (leaf) => new DashboardView(leaf, this))
     this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, this))
-    this.registerView(PREVIEW_VIEW, (leaf) => new PreviewView(leaf, this))
     this.settingTab = new WorkbenchSettingTab(this)
     this.addSettingTab(this.settingTab)
 
@@ -53,12 +55,15 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.addCommand({ id: 'open-post-details', name: 'Open post details', callback: () => void this.openSidebar() })
     this.addCommand({ id: 'new-post', name: 'New post', callback: () => new NewPostModal(this).open() })
     this.addCommand({ id: 'new-collection', name: 'New collection', callback: () => new NewCollectionModal(this).open() })
-    this.addPostCommand('move-post', 'Move post to another collection', (page) => new MovePostModal(this, page).open())
-    this.addPostCommand('give-folder', 'Give post a folder for its files', (page) => void giveFolder(this, page))
+    if (ON_COMPUTER) {
+      this.registerView(PREVIEW_VIEW, (leaf) => new PreviewView(leaf, this))
+      this.addPostCommand('move-post', 'Move post to another collection', (page) => new MovePostModal(this, page).open())
+      this.addPostCommand('give-folder', 'Give post a folder for its files', (page) => void giveFolder(this, page))
+      this.addCommand({ id: 'open-preview', name: 'Open preview', callback: () => void this.openPreview() })
+      this.addCommand({ id: 'publish', name: 'Publish changes', callback: () => new PublishModal(this).open() })
+      this.addCommand({ id: 'toggle-server', name: 'Start or stop server', callback: () => void this.server.toggle() })
+    }
     this.addPostCommand('convert-content', 'Convert links and images for Hugo', (page) => new FixContentModal(this, page.path).open())
-    this.addCommand({ id: 'open-preview', name: 'Open preview', callback: () => void this.openPreview() })
-    this.addCommand({ id: 'publish', name: 'Publish changes', callback: () => new PublishModal(this).open() })
-    this.addCommand({ id: 'toggle-server', name: 'Start or stop server', callback: () => void this.server.toggle() })
     this.addCommand({ id: 'refresh', name: 'Refresh pages', callback: () => void this.store.reload() })
 
     this.addCommand({
@@ -68,6 +73,14 @@ export default class HugoWorkbenchPlugin extends Plugin {
         const note = file && this.folderNotes.noteAbove(file)
         if (note && !checking) void this.app.workspace.getLeaf().openFile(note)
         return !!note
+      },
+    })
+
+    this.addCommand({
+      id: 'insert-folder-overview', name: 'Insert folder overview',
+      editorCheckCallback: (checking, editor) => {
+        if (!checking) editor.replaceSelection(NEW_OVERVIEW)
+        return this.settings.folderNotes
       },
     })
 
@@ -114,6 +127,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
     Object.assign(this.settings, mergeSettings(await this.loadData() as Partial<WorkbenchSettings> | null), { filter, openCollections })
     this.registerPostTypes()
     this.settingTab.refresh()
+    this.folderNotes.settingsChanged()
     await this.store.reload()
   }
 

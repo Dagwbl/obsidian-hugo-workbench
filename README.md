@@ -30,7 +30,7 @@
 ![The dashboard: collections on the left, the posts of one collection on the right](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/dashboard.png)
 
 > [!NOTE]
-> **You need Hugo 0.140 or later and Obsidian 1.7.2 or later, on a computer.** It does not run on phones or tablets. Publishing also needs Git, with a branch that is connected to a remote and pushes without asking for a password.
+> **You need Hugo 0.140 or later and Obsidian 1.7.2 or later.** Phones and tablets have no Hugo or Git, so there you can write and organize, but not preview, move posts or publish. Publishing also needs Git, with a branch that is connected to a remote and pushes without asking for a password.
 
 ## Overview
 
@@ -47,7 +47,8 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 | **Quick entries** | Add a timed line to today's diary without looking for the file. It is created if it does not exist. |
 | **Dashboard** | See every post in one list. Filter by text, status (draft, scheduled, published, expired), tag, language, date or missing translation. |
 | **Collections** | Browse your folders by the titles and order in their `_index.md` files, and create the ones that are missing. |
-| **Folder notes** | Click a folder in the file explorer to open its `index.md` or `_index.md`. Off until you turn it on. |
+| **Folder notes** | Click a folder to open its note: `index.md` or `_index.md` in your site, or a name you choose. With templates and overviews. Off until you turn it on. |
+| **Phone and tablet** | Write posts and diary entries, browse the dashboard, and use folder notes, without Hugo or Git. |
 | **Move with redirects** | Move a post to another collection. Its translations and images go along, and the old address keeps working. |
 | **Folder for a post** | Turn a post into a folder that holds its images too. Its address stays the same. |
 | **Translations** | One button per language opens a translation, or creates it as a draft. |
@@ -83,7 +84,7 @@ Site not found, or something unusual about your setup? See the [guide](https://g
 ## Disclosures
 
 > [!IMPORTANT]
-> **Programs and clipboard.** The plugin runs `hugo` and `git` on your computer, and nothing else. It lists the Markdown files in your vault to find your pages. It writes to the clipboard only when you copy an address, and never reads it.
+> **Programs and clipboard.** The plugin runs `hugo` and `git` on your computer, and nothing else. On a phone or tablet it runs neither. It lists the Markdown files in your vault to find your pages. It writes to the clipboard only when you copy an address, and never reads it.
 
 > [!IMPORTANT]
 > **Files outside the vault.** To find your site, it looks for a Hugo config file in the folders above the vault. If your site is larger than the vault, Hugo reads all of it, and publishing can commit files from all of it.

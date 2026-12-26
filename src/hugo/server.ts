@@ -1,7 +1,8 @@
-import { spawn, type ChildProcess, type ChildProcessByStdio } from 'node:child_process'
-import type { Readable } from 'node:stream'
+import { node } from '../node'
 import type { ServerStatus } from '../types'
 import { finalError, hugoErrors, toolEnv } from './cli'
+
+type ChildProcess = import('node:child_process').ChildProcess
 
 const KILL_AFTER_MS = 3000
 /** stdout and stderr are separate pipes, so an error can arrive slightly before or after the rebuild it belongs to. */
@@ -85,12 +86,12 @@ export class HugoServer {
     const stopped = () => new Error('The Hugo server was stopped before it was ready.')
     if (session.cancelled) return Promise.reject(stopped())
 
-    let child: ChildProcessByStdio<null, Readable, Readable>
+    let child: import('node:child_process').ChildProcessByStdio<null, import('node:stream').Readable, import('node:stream').Readable>
     try {
-      child = spawn(this.binary, ['server', '-D', '-F', ...this.extraArgs], {
+      child = node.childProcess.spawn(this.binary, ['server', '-D', '-F', ...this.extraArgs], {
         cwd: this.siteRoot, env: toolEnv(this.binary), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
         // Its own process group, so that a wrapper script and the Hugo it started end together.
-        detached: process.platform !== 'win32',
+        detached: node.process.platform !== 'win32',
       })
     } catch (error) {
       // Some failures, such as a binary for another architecture, are thrown rather than emitted.
@@ -151,10 +152,10 @@ export class HugoServer {
   }
 }
 
-function signal(child: ChildProcess, name: NodeJS.Signals): void {
-  if (process.platform !== 'win32' && child.pid !== undefined) {
+function signal(child: ChildProcess, name: 'SIGTERM' | 'SIGKILL'): void {
+  if (node.process.platform !== 'win32' && child.pid !== undefined) {
     try {
-      process.kill(-child.pid, name)
+      node.process.kill(-child.pid, name)
       return
     } catch { /* The group is gone; fall through. */ }
   }

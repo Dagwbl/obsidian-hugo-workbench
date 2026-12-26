@@ -5,6 +5,7 @@ import type { ContentProblem } from '../core/content'
 import { parseFrontMatter } from '../core/frontmatter'
 import { renamed } from '../core/move'
 import type HugoWorkbenchPlugin from '../main'
+import { ON_COMPUTER } from '../node'
 import type { PageEntry } from '../types'
 import { openPage, saveOpenEditors } from './actions'
 import { giveFolder } from './move'
@@ -115,11 +116,13 @@ export class FixContentModal extends Modal {
       if (waiting) {
         const folder = contentEl.createDiv({ cls: 'hwb-notice' })
         folder.createSpan({ cls: 'hwb-notice-text', text: `${waiting === 1 ? '1 file has' : `${waiting} files have`} to go in a folder of this post. Its address stays the same.` })
-        const button = folder.createEl('button', { text: 'Give it a folder', attr: { type: 'button' } })
-        button.addEventListener('click', () => {
-          button.disabled = true
-          void this.makeFolder(page)
-        })
+        if (ON_COMPUTER) {
+          const button = folder.createEl('button', { text: 'Give it a folder', attr: { type: 'button' } })
+          button.addEventListener('click', () => {
+            button.disabled = true
+            void this.makeFolder(page)
+          })
+        } else folder.createSpan({ text: 'You can do that on your computer.' })
       }
       if (rest.length) {
         contentEl.createEl('p', { cls: 'hwb-hint', text: 'To correct by hand:' })

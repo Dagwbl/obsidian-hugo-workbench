@@ -1,9 +1,9 @@
 import { Modal, Setting } from 'obsidian'
 import type { TextComponent } from 'obsidian'
-import { parseFrontMatter, setFrontMatterValue } from '../core/frontmatter'
+import { setFrontMatterValue } from '../core/frontmatter'
 import { buildPage } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
-import { createParent, openPage } from './actions'
+import { createParent, openPage, usesToml } from './actions'
 import { collectionTitles, contentFolders, folderProblem, FolderSuggest, matchFolder, newPostPath } from './new-post'
 import { messageOf } from './util'
 
@@ -110,7 +110,7 @@ export class NewCollectionModal extends Modal {
     this.changed()
     try {
       if (await vault.adapter.exists(path)) throw new Error(`${path} already exists.`)
-      const fence = await this.usesToml() ? '+++' : '---'
+      const fence = await usesToml(this.plugin) ? '+++' : '---'
       let text = setFrontMatterValue(`${fence}\n${fence}\n`, 'title', this.name || folder.slice(folder.lastIndexOf('/') + 1))
       if (this.description) text = setFrontMatterValue(text, 'description', this.description)
       await createParent(this.app, path)
@@ -122,12 +122,5 @@ export class NewCollectionModal extends Modal {
       this.changed()
       this.errorEl.setText(`The collection was not created. ${messageOf(e)}`)
     }
-  }
-
-  /** Follows the other collections of the site. */
-  private async usesToml(): Promise<boolean> {
-    const { collections, pages } = this.plugin.store.content
-    const example = this.app.vault.getFileByPath((collections[0] ?? pages[0])?.path ?? '')
-    return !!example && parseFrontMatter(await this.app.vault.cachedRead(example)).format === 'toml'
   }
 }

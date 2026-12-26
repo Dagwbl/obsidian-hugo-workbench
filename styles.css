@@ -229,8 +229,12 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 .hwb-wide-input { width: 340px; max-width: 100%; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); }
 textarea.hwb-entry { width: 100%; resize: vertical; }
 
+/* On a phone, Obsidian's buttons float over the end of a view. */
+.is-phone :is(.hwb-home, .hwb-scroller)::after { content: ''; display: block; height: var(--view-bottom-spacing, 0px); }
+
 /* Folder notes, in Obsidian's file explorer */
 .hwb-has-folder-note .nav-folder-title-content { text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; }
+.hwb-overview ul { margin-block: 0; }
 .nav-file-title.hwb-hidden-folder-note { display: none; }
 .nav-folder-title.hwb-active-folder-note { background-color: var(--nav-item-background-active); color: var(--nav-item-color-active); }
 

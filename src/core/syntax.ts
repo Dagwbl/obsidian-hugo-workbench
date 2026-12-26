@@ -52,12 +52,14 @@ function withoutCode(text: string): string {
     else if (!deep) inList = /^ {0,3}(?:[-*+]|\d+[.)])\s/.test(line) || (inList && (!afterBlank || /^\s/.test(line)))
     afterBlank = false
   }
+  // The character before is part of these matches, because iOS before 16.4 has no lookbehind.
+  const blankAfter = (match: string, before: string) => before + blank(match.slice(before.length))
   return lines.join('\n')
-    .replace(/(?<!`)(`+)(?!`)(?:(?!\n[ \t\r]*\n)[\s\S])*?(?<!`)\1(?!`)/g, blank)
+    .replace(/(^|[^`])(`+)(?!`)(?:(?!\n[ \t\r]*\n)[\s\S])*?[^`]\2(?!`)/g, blankAfter)
     .replace(/<!--[\s\S]*?-->/g, blank)
     .replace(/\{\{(<|%)[\s\S]*?(>|%)\}\}/g, blank)
     .replace(/\$\$[\s\S]*?\$\$/g, blank)
-    .replace(/(?<![\\$])\$(?![\s$])[^$\n]*?(?<![\s\\])\$(?![\d$])/g, blank)
+    .replace(/(^|[^\\$])\$(?![\s$])[^$\n]*?[^$\s\\]\$(?![\d$])/g, blankAfter)
 }
 
 function split(link: string): { target: string; heading: string } {
@@ -119,7 +121,7 @@ export function findSyntax(source: string, bodyStart = 0): Finding[] {
       Math.max(0, brackets[open - 1] === '!' ? open - 1 : open), m.index + m[0].length)
   })
   take(/https?:\/\/\S+/g, () => {})
-  take(/(?<![=\\])==(?![\s=])(?:[^\n]*?[^\s=])?==(?!=)/g, (m) => add('highlight', m.index, m.index + m[0].length))
   take(/^[ \t]*(?:>[ \t]*)+\[![\w-]+\][+-]?/gm, (m) => add('callout', m.index, m.index + m[0].length))
+  take(/(^|[^=\\])==(?![\s=])(?:[^\n]*?[^\s=])?==(?!=)/g, (m) => add('highlight', m.index + m[1]!.length, m.index + m[0].length))
   return found.sort((a, b) => a.start - b.start)
 }

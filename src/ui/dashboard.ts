@@ -4,6 +4,7 @@ import { buildCollections, flatten } from '../core/collections'
 import type { Collection } from '../core/collections'
 import { expectsTranslation, filterPages, MAIN_SECTIONS } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
+import { ON_COMPUTER } from '../node'
 import type { PageEntry, PageFilter } from '../types'
 import { openPage } from './actions'
 import { renderLanguageChips, renderState } from './chips'
@@ -115,8 +116,10 @@ export class DashboardView extends ItemView {
     const actions = summary.createDiv({ cls: 'hwb-actions' })
     iconButton(actions, 'house', 'Open home', () => void this.plugin.openHome())
     iconButton(actions, 'refresh-cw', 'Refresh pages', () => void store.reload())
-    actions.createEl('button', { text: 'Publish…', attr: { type: 'button' } })
-      .addEventListener('click', () => new PublishModal(this.plugin).open())
+    if (ON_COMPUTER) {
+      actions.createEl('button', { text: 'Publish…', attr: { type: 'button' } })
+        .addEventListener('click', () => new PublishModal(this.plugin).open())
+    }
     actions.createEl('button', { text: 'New post', cls: 'mod-cta', attr: { type: 'button' } })
       .addEventListener('click', () => new NewPostModal(this.plugin, { folder: this.filter.folder === MAIN_SECTIONS ? '' : this.filter.folder, language: this.filter.language }).open())
   }
@@ -266,7 +269,8 @@ export class DashboardView extends ItemView {
     }
     link.addEventListener('click', open)
     link.addEventListener('auxclick', (evt) => { if (evt.button === 1) open(evt) })
-    row.addEventListener('contextmenu', (evt) => {
+    // Moving needs Hugo, to keep the old address working.
+    if (ON_COMPUTER) row.addEventListener('contextmenu', (evt) => {
       evt.preventDefault()
       new Menu()
         .addItem((item) => item.setTitle('Open').setIcon('file').onClick((e) => void openPage(this.app, page.path, e)))
