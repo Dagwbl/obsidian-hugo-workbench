@@ -6,6 +6,7 @@ import { buildPage } from '../core/pages'
 import { postPlace } from '../core/post-types'
 import type { PostType } from '../core/post-types'
 import type HugoWorkbenchPlugin from '../main'
+import { ON_COMPUTER } from '../node'
 import type { HugoSite } from '../types'
 import { createPage, openPage } from './actions'
 import { cleanDir, dateFormatter, messageOf, withAncestors } from './util'
@@ -177,7 +178,7 @@ export class NewPostModal extends Modal {
   private target(): Target {
     const { store } = this.plugin
     const { site } = store
-    if (!store.cli) return { problem: store.problem ?? 'Still looking for Hugo. Close this window and try again in a moment.' }
+    if (ON_COMPUTER && !store.cli) return { problem: store.problem ?? 'Still looking for Hugo. Close this window and try again in a moment.' }
     const folder = matchFolder(this.plugin, this.folder)
     let name = this.name.trim().replace(/\.md$/i, '')
     const suffix = site.languages.find((l) => name.toLowerCase().endsWith(`.${l.key.toLowerCase()}`))

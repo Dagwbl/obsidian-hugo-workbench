@@ -1,6 +1,7 @@
 import { Plugin } from 'obsidian'
 import type { PageEntry, PageFilter } from './types'
 import { DASHBOARD_VIEW, DashboardView } from './ui/dashboard'
+import { loadNode, ON_COMPUTER } from './node'
 import { FolderNotes } from './ui/folder-notes'
 import { giveFolder, MovePostModal } from './ui/move'
 import { NewCollectionModal } from './ui/new-collection'
@@ -25,6 +26,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
   publishing = false
 
   async onload() {
+    await loadNode()
     this.settings = mergeSettings(await this.loadData() as Partial<WorkbenchSettings> | null)
     this.store = this.addChild(new PageStore(this))
     this.server = new ServerHost(this)
@@ -37,7 +39,6 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, this))
     this.registerView(DASHBOARD_VIEW, (leaf) => new DashboardView(leaf, this))
     this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, this))
-    this.registerView(PREVIEW_VIEW, (leaf) => new PreviewView(leaf, this))
     this.addSettingTab(new WorkbenchSettingTab(this))
 
     this.addRibbonIcon('house', 'Open Hugo home', () => void this.openHome())
@@ -47,11 +48,14 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.addCommand({ id: 'open-post-details', name: 'Open post details', callback: () => void this.openSidebar() })
     this.addCommand({ id: 'new-post', name: 'New post', callback: () => new NewPostModal(this).open() })
     this.addCommand({ id: 'new-collection', name: 'New collection', callback: () => new NewCollectionModal(this).open() })
-    this.addPostCommand('move-post', 'Move post to another collection', (page) => new MovePostModal(this, page).open())
-    this.addPostCommand('give-folder', 'Give post a folder for its files', (page) => void giveFolder(this, page))
-    this.addCommand({ id: 'open-preview', name: 'Open preview', callback: () => void this.openPreview() })
-    this.addCommand({ id: 'publish', name: 'Publish changes', callback: () => new PublishModal(this).open() })
-    this.addCommand({ id: 'toggle-server', name: 'Start or stop server', callback: () => void this.server.toggle() })
+    if (ON_COMPUTER) {
+      this.registerView(PREVIEW_VIEW, (leaf) => new PreviewView(leaf, this))
+      this.addPostCommand('move-post', 'Move post to another collection', (page) => new MovePostModal(this, page).open())
+      this.addPostCommand('give-folder', 'Give post a folder for its files', (page) => void giveFolder(this, page))
+      this.addCommand({ id: 'open-preview', name: 'Open preview', callback: () => void this.openPreview() })
+      this.addCommand({ id: 'publish', name: 'Publish changes', callback: () => new PublishModal(this).open() })
+      this.addCommand({ id: 'toggle-server', name: 'Start or stop server', callback: () => void this.server.toggle() })
+    }
     this.addCommand({ id: 'refresh', name: 'Refresh pages', callback: () => void this.store.reload() })
 
     this.addCommand({

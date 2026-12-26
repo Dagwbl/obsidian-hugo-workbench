@@ -4,8 +4,10 @@ import { splitContent } from '../core/collections'
 import { parseFrontMatter } from '../core/frontmatter'
 import { buildPage, inContent, translationStatus } from '../core/pages'
 import { findHugo, HugoCli, isOldHugo, OLDEST_HUGO } from '../hugo/cli'
+import { readSite } from '../hugo/config-file'
 import { findSite, SitePaths } from '../hugo/site-folder'
 import type HugoWorkbenchPlugin from '../main'
+import { ON_COMPUTER } from '../node'
 import type { HugoListRow, HugoSite, PageEntry, TranslationStatus } from '../types'
 import { cleanDir, messageOf } from './util'
 
@@ -182,7 +184,29 @@ export class PageStore extends Component {
     } while (this.listAgain)
   }
 
+  /** On a phone there is no Hugo to ask, but its answers from a computer come along with synced settings. */
+  private async connectWithoutHugo(stale: () => boolean) {
+    const { app: { vault }, settings } = this.plugin
+    let site = settings.lastSite
+    let problem: string | null = null
+    if (!site) {
+      const { adapter } = vault
+      try {
+        site = await readSite({ list: (folder) => adapter.list(folder || '/'), read: (path) => adapter.read(path) })
+        if (!site) problem = 'No Hugo config file was found in this vault, so the languages of your site are unknown.'
+      } catch (e) {
+        problem = `The settings of your site could not be read. ${messageOf(e)}`
+      }
+      if (problem) problem += ' To fix this, open the vault with this plugin on your computer once and sync its settings.'
+    }
+    if (stale()) return
+    this.connectProblem = problem
+    const contentDir = vault.getFolderByPath('content') ? 'content' : ''
+    this.site = site ?? { ...FALLBACK_SITE, contentDir, languages: FALLBACK_SITE.languages.map((l) => ({ ...l, contentDir })) }
+  }
+
   private async connect(stale: () => boolean) {
+    if (!ON_COMPUTER) return this.connectWithoutHugo(stale)
     const { settings } = this.plugin
     let cli: HugoCli | null = null
     let version: string | null = null

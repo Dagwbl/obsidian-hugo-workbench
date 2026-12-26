@@ -4,6 +4,7 @@ import { activityWeeks, withoutTranslations } from '../core/activity'
 import { buildCollections } from '../core/collections'
 import { filterPages, MAIN_SECTIONS } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
+import { ON_COMPUTER } from '../node'
 import type { PageEntry, PageFilter } from '../types'
 import { openPage } from './actions'
 import { renderLanguageChips } from './chips'
@@ -83,6 +84,7 @@ export class HomeView extends ItemView {
 
     const actions = bar.createDiv({ cls: 'hwb-actions' })
     this.button(actions, 'Dashboard', 'dashboard', () => void plugin.openDashboard())
+    if (!ON_COMPUTER) return
     this.button(actions, 'Preview', 'preview', () => void plugin.openPreview())
     this.button(actions, 'Publish…', 'publish', () => new PublishModal(plugin).open())
   }

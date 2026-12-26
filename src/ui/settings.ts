@@ -5,6 +5,7 @@ import type { NoteType } from '../core/folder-notes'
 import { MAIN_SECTIONS } from '../core/pages'
 import type { PostType } from '../core/post-types'
 import type HugoWorkbenchPlugin from '../main'
+import { ON_COMPUTER } from '../node'
 import type { HugoSite, PageFilter } from '../types'
 import { PostTypeModal } from './post-type'
 import { cleanDir } from './util'
@@ -85,19 +86,21 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     const main = store.site.mainSections
     const notesChanged = () => this.plugin.folderNotes.settingsChanged()
     return [
-      this.connection('Site folder', () => settings.siteFolder, (value) => {
-        settings.siteFolder = value
-        // Languages and folders of the previous site say nothing about this one.
-        settings.lastSite = null
-      }, () => `${store.paths ? `Using ${store.paths.siteRoot}. ` : ''}The folder with your Hugo config file, from the vault or as a full path. Leave empty to look in and around the vault.`),
-      this.connection('Hugo path', () => settings.hugoPath, (value) => { settings.hugoPath = value }, () => {
-        const found = store.cli ? `Using ${store.version ?? 'Hugo'} at ${store.cli.binary}.` : ''
-        return [found, store.problem].filter(Boolean).join(' ') || 'Leave empty to look in the usual places.'
-      }),
-      this.text('Server arguments', 'Added to "hugo server -D -F" the next time the server starts. Leave empty for the default. Keep --renderToMemory: without it, drafts are written to the folder your site is published from.', () => settings.serverArgs, (value) => {
-        settings.serverArgs = value
-        void this.plugin.saveSettings()
-      }, DEFAULT_SERVER_ARGS),
+      ...(ON_COMPUTER ? [
+        this.connection('Site folder', () => settings.siteFolder, (value) => {
+          settings.siteFolder = value
+          // Languages and folders of the previous site say nothing about this one.
+          settings.lastSite = null
+        }, () => `${store.paths ? `Using ${store.paths.siteRoot}. ` : ''}The folder with your Hugo config file, from the vault or as a full path. Leave empty to look in and around the vault.`),
+        this.connection('Hugo path', () => settings.hugoPath, (value) => { settings.hugoPath = value }, () => {
+          const found = store.cli ? `Using ${store.version ?? 'Hugo'} at ${store.cli.binary}.` : ''
+          return [found, store.problem].filter(Boolean).join(' ') || 'Leave empty to look in the usual places.'
+        }),
+        this.text('Server arguments', 'Added to "hugo server -D -F" the next time the server starts. Leave empty for the default. Keep --renderToMemory: without it, drafts are written to the folder your site is published from.', () => settings.serverArgs, (value) => {
+          settings.serverArgs = value
+          void this.plugin.saveSettings()
+        }, DEFAULT_SERVER_ARGS),
+      ] : []),
       this.text('Translated folders', `Where the dashboard points out missing translations, separated by commas. Leave empty for ${main ? `the main sections of your site (${main.join(', ')})` : 'all folders'}, or enter * for all folders.`, () => settings.translatedFolders.join(', '), (value) => {
         settings.translatedFolders = value.split(',').map(cleanDir).filter(Boolean)
         this.checksChanged()

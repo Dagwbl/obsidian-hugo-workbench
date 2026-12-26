@@ -1,37 +1,34 @@
-import { execFile } from 'node:child_process'
-import { constants } from 'node:fs'
-import { access, lstat, stat, unlink, readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { delimiter, dirname, isAbsolute, join } from 'node:path'
+import { node } from '../node'
+import type { Env } from '../node'
 import type { HugoListRow, HugoSite, LanguageInfo } from '../types'
 
-const WINDOWS = process.platform === 'win32'
+const onWindows = () => node.process.platform === 'win32'
 
 /** Apps launched from the Dock or a desktop menu do not get the shell's PATH. */
 function installDirs(): string[] {
-  const home = homedir()
-  if (!WINDOWS) {
-    return ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/snap/bin', join(home, 'go/bin'), join(home, '.local/bin')]
+  const home = node.os.homedir()
+  if (!onWindows()) {
+    return ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/snap/bin', node.path.join(home, 'go/bin'), node.path.join(home, '.local/bin')]
   }
-  const local = process.env.LOCALAPPDATA ?? join(home, 'AppData/Local')
+  const local = node.process.env.LOCALAPPDATA ?? node.path.join(home, 'AppData/Local')
   return [
-    join(local, 'Microsoft/WinGet/Links'),
-    join(home, 'scoop/shims'),
-    join(process.env.ProgramData ?? 'C:/ProgramData', 'chocolatey/bin'),
-    join(process.env.ProgramFiles ?? 'C:/Program Files', 'Hugo/bin'),
+    node.path.join(local, 'Microsoft/WinGet/Links'),
+    node.path.join(home, 'scoop/shims'),
+    node.path.join(node.process.env.ProgramData ?? 'C:/ProgramData', 'chocolatey/bin'),
+    node.path.join(node.process.env.ProgramFiles ?? 'C:/Program Files', 'Hugo/bin'),
     'C:/Hugo/bin',
-    join(home, 'go/bin'),
+    node.path.join(home, 'go/bin'),
   ]
 }
 
 function pathDirs(): string[] {
-  return (process.env.PATH ?? '').split(delimiter).filter((dir) => isAbsolute(dir))
+  return (node.process.env.PATH ?? '').split(node.path.delimiter).filter((dir) => node.path.isAbsolute(dir))
 }
 
 async function isExecutable(path: string): Promise<boolean> {
   try {
-    await access(path, constants.X_OK)
-    return (await stat(path)).isFile()
+    await node.fs.promises.access(path, node.fs.constants.X_OK)
+    return (await node.fs.promises.stat(path)).isFile()
   } catch {
     return false
   }
@@ -39,23 +36,23 @@ async function isExecutable(path: string): Promise<boolean> {
 
 /** Configured path if set, else the first hugo found on PATH or in the usual install folders. Null if none. */
 export async function findHugo(configured: string): Promise<string | null> {
-  const wanted = configured.trim().replace(/^~(?=[\\/])/, () => homedir())
+  const wanted = configured.trim().replace(/^~(?=[\\/])/, () => node.os.homedir())
   if (wanted) return await isExecutable(wanted) ? wanted : null
   return findProgram('hugo')
 }
 
 export async function findProgram(name: string): Promise<string | null> {
   for (const dir of [...pathDirs(), ...installDirs()]) {
-    const path = join(dir, WINDOWS ? `${name}.exe` : name)
+    const path = node.path.join(dir, onWindows() ? `${name}.exe` : name)
     if (await isExecutable(path)) return path
   }
   return null
 }
 
 /** Environment for Hugo and Git, which look for sass, go or credential helpers on PATH. */
-export function toolEnv(binary: string): NodeJS.ProcessEnv {
-  const dirs = [...pathDirs(), dirname(binary), ...installDirs()]
-  return { ...process.env, PATH: [...new Set(dirs)].join(delimiter) }
+export function toolEnv(binary: string): Env {
+  const dirs = [...pathDirs(), node.path.dirname(binary), ...installDirs()]
+  return { ...node.process.env, PATH: [...new Set(dirs)].join(node.path.delimiter) }
 }
 
 /** The ERROR entries in Hugo's log output, with their continuation lines. Empty when there are none. */
@@ -118,16 +115,16 @@ export class HugoCli {
     if (!inContent || path.includes('\\') || path.split('/').includes('..')) {
       throw new Error(`"${path}" is not inside a content folder of this site.`)
     }
-    const target = join(this.siteRoot, path)
-    if (await lstat(target).catch(() => null)) throw new Error(`${path} already exists.`)
+    const target = node.path.join(this.siteRoot, path)
+    if (await node.fs.promises.lstat(target).catch(() => null)) throw new Error(`${path} already exists.`)
 
     // The content dir stays in the argument: without it Hugo may pick another language's folder.
     const failure = await this.run(['new', 'content', ...(archetype ? ['--kind', archetype] : []), '--', path]).then(() => null, (error: Error) => error)
-    const created = await stat(target).catch(() => null)
+    const created = await node.fs.promises.stat(target).catch(() => null)
     // Hugo also exits 1 for unrelated site errors after writing a good file.
-    if (created?.isFile() && !isUnfinished(await readFile(target, 'utf8'))) return
+    if (created?.isFile() && !isUnfinished(await node.fs.promises.readFile(target, 'utf8'))) return
     // Leaving the unfinished file would block the next attempt.
-    if (created?.isFile()) await unlink(target)
+    if (created?.isFile()) await node.fs.promises.unlink(target)
     throw failure ?? new Error(`Hugo did not create ${path}.`)
   }
 
@@ -136,7 +133,7 @@ export class HugoCli {
       const options = {
         cwd: this.siteRoot, env: toolEnv(this.binary), encoding: 'utf8', maxBuffer: Infinity, windowsHide: true,
       } as const
-      execFile(this.binary, args, options, (error, stdout, stderr) => {
+      node.childProcess.execFile(this.binary, args, options, (error, stdout, stderr) => {
         if (error) reject(new Error(hugoErrors(stderr) || stderr.trim() || finalError(stdout) || error.message))
         else resolve(stdout)
       })

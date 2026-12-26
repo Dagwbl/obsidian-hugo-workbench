@@ -8,7 +8,10 @@ const context = await esbuild.context({
   external: ['obsidian', 'electron', ...builtinModules, ...builtinModules.map((m) => `node:${m}`)],
   format: 'cjs',
   target: 'es2022',
-  platform: 'node',
+  // Phones have no Node.js, so packages must not bring their Node.js versions.
+  platform: 'browser',
+  // Obsidian gives plugins require, not import.
+  supported: { 'dynamic-import': false },
   sourcemap: production ? false : 'inline',
   minify: production,
   outfile: 'main.js',
