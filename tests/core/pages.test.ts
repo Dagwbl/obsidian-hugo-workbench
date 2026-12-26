@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildPage, filterPages, translationPath, translationStatus } from '../../src/core/pages'
-import type { HugoSite, PageFilter } from '../../src/types'
+import { buildPage, expectsTranslation, filterPages, MAIN_SECTIONS, translationPath, translationStatus } from '../../src/core/pages'
+import type { HugoSite, PageEntry, PageFilter } from '../../src/types'
 
 const lang = (key: string, weight: number, contentDir = 'content') => ({ key, label: key, weight, contentDir })
 const site: HugoSite = { baseUrl: 'https://h.io/', contentDir: 'content', defaultLanguage: 'en', languages: [lang('en', 1), lang('zh', 2)] }
@@ -94,5 +94,33 @@ describe('filterPages', () => {
     const before = [...all]
     filterPages(all, none, site)
     expect(all).toEqual(before)
+  })
+})
+
+describe('main sections', () => {
+  const sections: HugoSite = { ...site, mainSections: ['posts', 'letter'] }
+  const paths = ['content/posts/note/a.md', 'content/letter/b.md', 'content/diary/2025/c.md', 'content/posts2/d.md', 'content/about.md']
+  const all = paths.map((path) => buildPage(path, '', site))
+  const any = { text: '', folder: '', language: '', draft: 'all', tag: '', from: '', to: '', missingLanguage: '' } as const
+  const names = (filter: Partial<PageFilter>, s = sections, offered?: (p: PageEntry) => boolean) =>
+    filterPages(all, { ...any, ...filter }, s, offered).map((p) => p.path).sort()
+
+  it('keeps only the sections Hugo calls main', () => {
+    expect(names({ folder: MAIN_SECTIONS })).toEqual(['content/letter/b.md', 'content/posts/note/a.md'])
+    expect(names({})).toHaveLength(5)
+  })
+  it('keeps everything when Hugo names none', () => {
+    expect(names({ folder: MAIN_SECTIONS }, site)).toHaveLength(5)
+  })
+  it('expects translations in main sections, chosen folders, or everywhere', () => {
+    const expected = (folders: string[], s = sections) => all.filter((p) => expectsTranslation(p, folders, s)).map((p) => p.path)
+    expect(expected([])).toEqual(['content/posts/note/a.md', 'content/letter/b.md'])
+    expect(expected([], site)).toHaveLength(5)
+    expect(expected(['diary'])).toEqual(['content/diary/2025/c.md'])
+    expect(expected(['*'])).toHaveLength(5)
+  })
+  it('does not call a page untranslated where none is expected', () => {
+    expect(names({ missingLanguage: 'zh' }, sections, (p) => expectsTranslation(p, [], sections)))
+      .toEqual(['content/letter/b.md', 'content/posts/note/a.md'])
   })
 })

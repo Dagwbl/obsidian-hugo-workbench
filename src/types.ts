@@ -7,6 +7,8 @@ export interface HugoSite {
   defaultLanguage: string
   /** Sorted by weight. Always at least one entry. */
   languages: LanguageInfo[]
+  /** Top-level folders the site treats as its real content. Absent when Hugo names none. */
+  mainSections?: string[]
 }
 
 export type FrontMatterFormat = 'yaml' | 'toml' | 'json' | 'none'
@@ -52,7 +54,7 @@ export interface TranslationStatus {
 
 export interface PageFilter {
   text: string
-  /** Matches the folder and everything below it; "" is all. */
+  /** Matches the folder and everything below it; "" is all, MAIN_SECTIONS the main sections. */
   folder: string
   language: string
   draft: 'all' | 'draft' | 'published'

@@ -156,3 +156,9 @@ it('hugoEnv lets Hugo find sass, git and go when PATH is bare', () => {
   expect(path).toContain('/custom')
   expect(path).toContain('/opt/homebrew/bin')
 })
+
+it('reads the main sections, when the site has any', () => {
+  const base = { baseurl: '/', contentdir: 'content', defaultcontentlanguage: 'en' }
+  expect(parseHugoConfig(JSON.stringify({ ...base, mainsections: ['posts', 'letter'] })).mainSections).toEqual(['posts', 'letter'])
+  expect(parseHugoConfig(JSON.stringify({ ...base, mainsections: null })).mainSections).toBeUndefined()
+})

@@ -1,10 +1,14 @@
 import { debounce, PluginSettingTab, Setting } from 'obsidian'
+import { MAIN_SECTIONS } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
 import type { HugoSite, PageFilter } from '../types'
+import { cleanDir } from './util'
 
 export interface WorkbenchSettings {
   hugoPath: string
   serverArgs: string
+  /** Where missing translations are pointed out. Empty: the main sections. "*": everywhere. */
+  translatedFolders: string[]
   requiredFields: string[]
   titleMax: number
   descriptionMax: number
@@ -14,7 +18,7 @@ export interface WorkbenchSettings {
   lastSite: HugoSite | null
 }
 
-export const EMPTY_FILTER: PageFilter = { text: '', folder: '', language: '', draft: 'all', tag: '', from: '', to: '', missingLanguage: '' }
+export const EMPTY_FILTER: PageFilter = { text: '', folder: MAIN_SECTIONS, language: '', draft: 'all', tag: '', from: '', to: '', missingLanguage: '' }
 
 /** Also used when the field is empty: without --renderToMemory, drafts reach the publish folder. */
 export const DEFAULT_SERVER_ARGS = '--renderToMemory --disableFastRender'
@@ -22,6 +26,7 @@ export const DEFAULT_SERVER_ARGS = '--renderToMemory --disableFastRender'
 const DEFAULTS: WorkbenchSettings = {
   hugoPath: '',
   serverArgs: DEFAULT_SERVER_ARGS,
+  translatedFolders: [],
   requiredFields: ['title', 'date'],
   titleMax: 60,
   descriptionMax: 160,
@@ -75,6 +80,19 @@ export class WorkbenchSettingTab extends PluginSettingTab {
         .onChange((value) => {
           settings.serverArgs = value
           void plugin.saveSettings()
+        }))
+
+    const main = plugin.store.site.mainSections
+    new Setting(containerEl)
+      .setName('Translated folders')
+      .setDesc(`Where the dashboard points out missing translations, separated by commas. Leave empty for ${main ? `the main sections of your site (${main.join(', ')})` : 'all folders'}, or enter * for all folders.`)
+      .addText((text) => text
+        .then(({ inputEl }) => inputEl.setAttribute('aria-label', 'Translated folders'))
+        .setPlaceholder(main?.join(', ') ?? '*')
+        .setValue(settings.translatedFolders.join(', '))
+        .onChange((value) => {
+          settings.translatedFolders = value.split(',').map(cleanDir).filter(Boolean)
+          this.checksChanged()
         }))
 
     new Setting(containerEl).setName('Checks').setHeading()

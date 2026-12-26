@@ -85,20 +85,33 @@ export function translationPath(page: PageEntry, language: string, site: HugoSit
 // macOS can hand out decomposed filenames, which would not match typed text.
 const fold = (text: string) => text.normalize('NFC').toLowerCase()
 
-/** Filtered, newest first, undated last. */
-export function filterPages(all: PageEntry[], filter: PageFilter, _site: HugoSite): PageEntry[] {
+/** Folder filter value for the site's main sections. No real folder can have this name. */
+export const MAIN_SECTIONS = '*main'
+
+const inFolder = (page: PageEntry, folder: string) => page.folder === folder || page.folder.startsWith(`${folder}/`)
+
+const inMainSections = (page: PageEntry, { mainSections }: HugoSite) => !mainSections || mainSections.some((s) => inFolder(page, s))
+
+/** Whether a missing translation of this page is worth pointing out. No folders means the main sections; "*" means all. */
+export function expectsTranslation(page: PageEntry, folders: string[], site: HugoSite): boolean {
+  if (!folders.length) return inMainSections(page, site)
+  return folders.some((folder) => folder === '*' || inFolder(page, folder))
+}
+
+/** Filtered, newest first, undated last. `translatable` limits which pages can count as missing a translation. */
+export function filterPages(all: PageEntry[], filter: PageFilter, site: HugoSite, translatable: (page: PageEntry) => boolean = () => true): PageEntry[] {
   const text = fold(filter.text.trim())
   const tag = fold(filter.tag)
   const translated = new Set(all.filter((p) => p.language === filter.missingLanguage).map((p) => p.translationKey))
   return all
     .filter((p) =>
       (!text || fold(p.title).includes(text) || fold(p.path).includes(text))
-      && (!filter.folder || p.folder === filter.folder || p.folder.startsWith(`${filter.folder}/`))
+      && (!filter.folder || (filter.folder === MAIN_SECTIONS ? inMainSections(p, site) : inFolder(p, filter.folder)))
       && (!filter.language || p.language === filter.language)
       && (filter.draft === 'all' || p.draft === (filter.draft === 'draft'))
       && (!tag || p.tags.some((t) => fold(t) === tag))
       && (!filter.from || (p.date !== null && p.date >= filter.from))
       && (!filter.to || (p.date !== null && p.date <= filter.to))
-      && (!filter.missingLanguage || !translated.has(p.translationKey)))
+      && (!filter.missingLanguage || (translatable(p) && !translated.has(p.translationKey))))
     .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || a.path.localeCompare(b.path))
 }

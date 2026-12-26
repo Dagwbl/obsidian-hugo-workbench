@@ -4,7 +4,7 @@ An Obsidian plugin for writing a [Hugo](https://gohugo.io) site. The vault folde
 
 ## What it does
 
-- **Dashboard.** Lists every page. Filter by text, folder, draft status, tag, language, missing translation and date. Each row has a button per language: open the page, create a missing translation, or see files that clash. A new translation copies the front matter, is marked as a draft and has an empty body.
+- **Dashboard.** Starts with your site's `mainSections`; every other page is one filter away. Filter by text, folder, draft status, tag, language, missing translation and date. Each row has a button per language: open the page, create a missing translation, or see files that clash. A new translation copies the front matter, is marked as a draft and has an empty body.
 - **Post details.** A sidebar for the open page: draft switch, slug, address, translations, and checks for required fields and for title and description length. An edit changes that one value and leaves the rest of the front matter as you wrote it.
 - **New post.** Pick a folder, language and title. The plugin runs `hugo new content`, so your archetypes apply.
 - **Preview.** Runs the Hugo server and shows the current page beside the editor, with build errors.
@@ -30,6 +30,7 @@ Copy `main.js`, `manifest.json` and `styles.css` to `.obsidian/plugins/hugo-work
 |---|---|---|
 | Hugo path | Found automatically | Set it if Hugo is somewhere unusual. |
 | Server arguments | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Empty means the default. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
+| Translated folders | The site's `mainSections` | Where the dashboard points out missing translations. `*` means everywhere. |
 | Required fields | `title, date` | A missing one is shown as a problem. |
 | Longest title | 60 | Chinese, Japanese and Korean characters count as two. |
 | Longest description | 160 | Counted the same way. |

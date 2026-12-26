@@ -4,12 +4,13 @@ import type { PageEntry } from '../types'
 import { createTranslation, openPage } from './actions'
 
 /** One button per site language: open it, create it, or see which files clash. */
-export function renderLanguageChips(parent: HTMLElement, plugin: HugoWorkbenchPlugin, page: PageEntry) {
+export function renderLanguageChips(parent: HTMLElement, plugin: HugoWorkbenchPlugin, page: PageEntry, offerMissing = true) {
   const { app, store } = plugin
   const status = store.statusOf(page)
   const chips = parent.createDiv({ cls: 'hwb-chips' })
 
   for (const { key, label } of store.site.languages) {
+    if (!offerMissing && status.missing.includes(key)) continue
     const name = label || key
     const chip = chips.createEl('button', { cls: 'hwb-chip', attr: { type: 'button', 'data-focus-key': `${page.path}|${key}` } })
     const clashing = status.conflicts.filter((path) => (path === page.path ? page : store.get(path))?.language === key)

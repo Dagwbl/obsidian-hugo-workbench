@@ -165,6 +165,7 @@ interface RawConfig {
   baseurl?: string
   contentdir?: string
   defaultcontentlanguage?: string
+  mainsections?: string[] | null
   languages?: Record<string, {
     label?: string; languagename?: string; weight?: number; contentdir?: string; disabled?: boolean
   }> | null
@@ -205,7 +206,10 @@ export function parseHugoConfig(json: string): HugoSite {
   if (!languages.length) {
     languages.push({ key: defaultLanguage, label: defaultLanguage, weight: 0, contentDir: cleanDir(dirFor(defaultLanguage)) })
   }
-  return { baseUrl: raw.baseurl ?? '', contentDir, defaultLanguage, languages }
+  return {
+    baseUrl: raw.baseurl ?? '', contentDir, defaultLanguage, languages,
+    ...(raw.mainsections?.length ? { mainSections: raw.mainsections } : {}),
+  }
 }
 
 /** Moves a permalink from the site's base URL to the running server's. */

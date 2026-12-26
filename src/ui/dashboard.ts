@@ -1,6 +1,6 @@
 import { debounce, ItemView, setIcon } from 'obsidian'
 import type { WorkspaceLeaf } from 'obsidian'
-import { filterPages } from '../core/pages'
+import { expectsTranslation, filterPages, MAIN_SECTIONS } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
 import type { PageEntry, PageFilter } from '../types'
 import { openPage } from './actions'
@@ -84,7 +84,7 @@ export class DashboardView extends ItemView {
     const languages = () => store.site.languages.map((l): Option => [l.key, l.label || l.key])
 
     this.addInput(bar, 'text', 'search', 'Title or path').addClass('hwb-search')
-    this.addSelect(bar, 'folder', 'Folder', () => [['', 'All folders'], ...unique(store.all.flatMap((p) => withAncestors(p.folder)))])
+    this.addSelect(bar, 'folder', 'Folder', () => this.folderOptions())
     this.addSelect(bar, 'draft', 'Status', () => [['all', 'Drafts and published'], ['draft', 'Drafts'], ['published', 'Published']])
     this.addSelect(bar, 'tag', 'Tag', () => [['', 'All tags'], ...unique(store.all.flatMap((p) => p.tags))])
     this.addSelect(bar, 'language', 'Language', () => [['', 'All languages'], ...languages()], true)
@@ -101,8 +101,20 @@ export class DashboardView extends ItemView {
     const actions = summary.createDiv({ cls: 'hwb-actions' })
     iconButton(actions, 'refresh-cw', 'Refresh pages', () => void store.reload())
     actions.createEl('button', { text: 'New post', cls: 'mod-cta', attr: { type: 'button' } })
-      .addEventListener('click', () => new NewPostModal(this.plugin, { folder: this.filter.folder, language: this.filter.language }).open())
+      .addEventListener('click', () => new NewPostModal(this.plugin, { folder: this.filter.folder === MAIN_SECTIONS ? '' : this.filter.folder, language: this.filter.language }).open())
   }
+
+  private folderOptions(): Option[] {
+    const { all, site } = this.plugin.store
+    const everything: Option[] = site.mainSections
+      ? [[MAIN_SECTIONS, `Main sections (${site.mainSections.join(', ')})`], ['', 'All folders']]
+      : [[this.filter.folder && MAIN_SECTIONS, 'All folders']]
+    // Deeper folders, such as one per month, would bury the rest. Search still finds them by path.
+    return [...everything, ...unique(all.flatMap((p) => withAncestors(p.folder).slice(0, 2)))]
+  }
+
+  private readonly wantsTranslation = (page: PageEntry) =>
+    expectsTranslation(page, this.plugin.settings.translatedFolders, this.plugin.store.site)
 
   private addInput(parent: HTMLElement, key: 'text' | 'from' | 'to', type: string, label: string) {
     const el = parent.createEl('input', { type, placeholder: label, attr: { 'aria-label': label } })
@@ -160,10 +172,10 @@ export class DashboardView extends ItemView {
   private applyFilter(fromTop: boolean) {
     const { store } = this.plugin
     const all = store.all
-    this.results = filterPages(all, this.filter, store.site)
+    this.results = filterPages(all, this.filter, store.site, this.wantsTranslation)
     const filtered = (Object.keys(EMPTY_FILTER) as (keyof PageFilter)[]).some((key) => this.filter[key] !== EMPTY_FILTER[key])
     const total = `${all.length.toLocaleString()} ${all.length === 1 ? 'page' : 'pages'}`
-    this.countEl.setText(!store.ready ? 'Reading pages…' : filtered ? `${this.results.length.toLocaleString()} of ${total}` : total)
+    this.countEl.setText(!store.ready ? 'Reading pages…' : this.results.length !== all.length ? `${this.results.length.toLocaleString()} of ${total}` : total)
     this.clearButton.toggle(filtered)
 
     this.table.toggle(this.results.length > 0)
@@ -212,7 +224,7 @@ export class DashboardView extends ItemView {
     row.createEl('td', { cls: 'hwb-date', text: page.date ?? 'No date' }).toggleClass('is-empty', !page.date)
     const status = row.createEl('td', { cls: 'hwb-status' })
     if (page.draft) status.createSpan({ cls: 'hwb-badge', text: 'Draft' })
-    renderLanguageChips(row.createEl('td', { cls: 'hwb-languages' }), this.plugin, page)
+    renderLanguageChips(row.createEl('td', { cls: 'hwb-languages' }), this.plugin, page, this.wantsTranslation(page))
   }
 }
 
