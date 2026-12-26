@@ -61,7 +61,6 @@ In your content folder, a folder's note is its `index.md` or `_index.md`, in the
 |---|---|---|
 | Folders with a note | Underline | How their names look in the file explorer. |
 | Note name | `{{folder_name}}` | Can have text around it, or be one name for all folders, such as `README`. |
-| Note location | In the folder | Or beside it, as in `Ideas.md` next to `Ideas`. |
 | Note template | None | Fills in `{{title}}`, `{{date}}` and `{{time}}`. With the Templater plugin on, its commands work too. |
 | Create notes automatically | Off | For folders you make in the file explorer, outside your content folder. Folders that arrive by sync are left alone. |
 | Excluded folders | None | With everything in them. `*` is any text, as in `*/attachments`. |
@@ -143,6 +142,7 @@ These work without being set, so they have no field. You can change them in the 
 | `ignoredChecks` | `[]` | Checks of your text to skip. The post details fill this in for you: see [above](#what-looks-different-on-your-site). |
 | `serverArgs` | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
 | `hideFolderNotes` | `true` | Leaves a note out of the file explorer when its folder opens it. |
+| `folderNotesBeside` | `false` | `true` looks for a folder's note next to it, as in `Ideas.md` beside `Ideas`. The note name needs `{{folder_name}}` then. |
 | `folderNoteType` | `md` | What new folder notes are. Can also be `canvas` or `base`. All three open from their folder. |
 
 ## Limits

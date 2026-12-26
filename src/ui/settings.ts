@@ -245,10 +245,6 @@ export class WorkbenchSettingTab extends PluginSettingTab {
                 changed()
               },
             }),
-            this.choice('Note location', 'Beside the folder needs {{folder_name}} in the note name. Index files are always in the folder.', { inside: 'In the folder', beside: 'Beside the folder' }, () => (settings.folderNotesBeside ? 'beside' : 'inside'), (value) => {
-              settings.folderNotesBeside = value === 'beside'
-              changed()
-            }),
             this.toggle('Create notes automatically', 'Give a folder a note when you make it in the file explorer. Not in your site, where you choose between a post and a collection.', 'autoFolderNotes'),
             this.text({
               name: 'Note template',
@@ -317,6 +313,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
       ['Longest title and description', ['titleMax', 'descriptionMax'], `${settings.titleMax} and ${settings.descriptionMax} characters`],
       ['Server arguments', ['serverArgs'], settings.serverArgs],
       ['Folder notes in the file explorer', ['hideFolderNotes'], settings.hideFolderNotes ? 'Hidden' : 'Shown'],
+      ['Place of folder notes', ['folderNotesBeside'], settings.folderNotesBeside ? 'Beside the folder' : 'In the folder'],
       ['New folder notes', ['folderNoteType'], { md: 'Markdown', canvas: 'Canvas', base: 'Base' }[settings.folderNoteType]],
     ]
     const changed = rare.filter(([, keys]) => keys.some((key) => JSON.stringify(settings[key]) !== JSON.stringify(DEFAULTS[key])))
