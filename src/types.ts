@@ -1,0 +1,76 @@
+/** Shared contract between core, hugo and ui. All paths are vault-relative with forward slashes. */
+export interface LanguageInfo { key: string; label: string; weight: number; contentDir: string }
+
+export interface HugoSite {
+  baseUrl: string
+  contentDir: string
+  defaultLanguage: string
+  /** Sorted by weight. Always at least one entry. */
+  languages: LanguageInfo[]
+}
+
+export type FrontMatterFormat = 'yaml' | 'toml' | 'json' | 'none'
+
+export interface ParsedFrontMatter {
+  format: FrontMatterFormat
+  data: Record<string, unknown>
+  /** Offset in the source where the body starts. */
+  bodyStart: number
+  /** Set when a front matter block exists but cannot be parsed. */
+  error?: string
+}
+
+/** One row of `hugo list all`. */
+export interface HugoListRow { path: string; permalink: string; kind: string; section: string }
+
+export interface PageEntry {
+  path: string
+  /** Front matter title, or the base filename when absent. */
+  title: string
+  /** YYYY-MM-DD, or null. */
+  date: string | null
+  draft: boolean
+  tags: string[]
+  /** Folder below the content dir, e.g. "posts/note"; "" at the root. */
+  folder: string
+  language: string
+  /** Same for every translation of one page. */
+  translationKey: string
+  /** Null until Hugo reports it. */
+  permalink: string | null
+  error?: string
+}
+
+export interface TranslationStatus {
+  /** language key -> path of the existing file. */
+  existing: Record<string, string>
+  /** Language keys with no file. */
+  missing: string[]
+  /** Paths claiming the same page and language, e.g. about.md + about.en.md. Empty when fine. */
+  conflicts: string[]
+}
+
+export interface PageFilter {
+  text: string
+  /** Matches the folder and everything below it; "" is all. */
+  folder: string
+  language: string
+  draft: 'all' | 'draft' | 'published'
+  tag: string
+  /** Inclusive YYYY-MM-DD bounds; "" is open. */
+  from: string
+  to: string
+  /** Language key: keep only pages with no version in it; "" is off. */
+  missingLanguage: string
+}
+
+export interface CheckResult { level: 'ok' | 'warn' | 'error'; field: string; message: string }
+
+export type ServerState = 'stopped' | 'starting' | 'running' | 'failed'
+export interface ServerStatus {
+  state: ServerState
+  /** Root URL from Hugo, trailing slash included, once running. */
+  url: string | null
+  /** Latest build error, cleared by the next successful build. */
+  error: string | null
+}

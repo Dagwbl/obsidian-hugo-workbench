@@ -1,0 +1,32 @@
+# Hugo Workbench: design
+
+**Intent.** Replace a patchwork of Dataview, Buttons, QuickAdd and Templater with one dependable Hugo tool in Obsidian, later shareable. (The "why" is our reading; the user approved the design without correcting it.)
+
+## Approaches
+1. **New plugin borrowing Front Matter's ideas and logic (picked).** Small and native. Costs a rewrite of the screens.
+2. Port Front Matter. About 55k lines, nearly half React screens wired to VS Code messaging; duplicates what Obsidian has.
+3. Extend the current Dataview/QuickAdd setup. Cheapest, but stays fragile and cannot be shared.
+
+## Version 1
+- **Dashboard:** every page; filter by folder, language, draft state, tag, date, text and missing language. Missing translations are flagged; one click creates the counterpart (same front matter, `draft: true`, empty body) and opens it.
+- **Post sidebar:** draft toggle, slug, live URL, translation links, checks for title, description and required fields.
+- **New post:** folder, language, title. Runs `hugo new content`, so the site's archetypes apply.
+- **Preview:** start/stop the Hugo server, current post beside the editor, build errors shown plainly.
+
+## Rules
+- URLs and settings come from Hugo (`hugo config`, `hugo list all`), never guessed.
+- No bulk edits without showing changes first. v1 has no bulk edits.
+- A front matter edit changes only the target value. Comments, order, quoting and line endings survive. This rules out Obsidian's `processFrontMatter`, which rewrites the block.
+- Never overwrite an existing file. Without Hugo, the dashboard still works, minus URLs, and says why.
+
+## Constraints
+Desktop only. Vault root is the Hugo site root. TypeScript, Obsidian DOM API, no UI framework. MIT with Front Matter's notice kept.
+
+## Our calls
+- TOML/JSON front matter is read-only in v1.
+- Translations by filename suffix (`x.zh.md`) and by per-language content dir. Unsuffixed files belong to the default language, as in Hugo.
+- Limits from Front Matter: title 60, description 160. CJK characters count as 2, as they take double width in search results.
+- Required fields default to title and date. Description is a warning.
+
+## Not in v1
+Media library, tag cleanup, shortcode inserter, publishing. **Never:** AI features, other site generators.
