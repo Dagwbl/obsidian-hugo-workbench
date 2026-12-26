@@ -19,6 +19,10 @@
   <a href="https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/Dagwbl/obsidian-hugo-workbench"></a>
 </p>
 
+<p>
+  <a href="https://community.obsidian.md/plugins/hugo-workbench"><img alt="Install in Obsidian" src="https://img.shields.io/badge/Install_in_Obsidian-8b6cef?style=for-the-badge&logo=obsidian&logoColor=white"></a>
+</p>
+
 </div>
 
 ![The dashboard: collections on the left, the posts of one collection on the right](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/dashboard.png)
@@ -49,9 +53,9 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 
 ## Install
 
-In Obsidian, open **Settings → Community plugins → Browse**, search for **Hugo Workbench**, then install and enable it.
+Open [Hugo Workbench in the Obsidian directory](https://community.obsidian.md/plugins/hugo-workbench) and add it to your vault. Or, in Obsidian, open **Settings → Community plugins → Browse**, search for **Hugo Workbench**, then install and enable it.
 
-If it is not listed there yet, install it by hand:
+To install it by hand instead:
 
 1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/Dagwbl/obsidian-hugo-workbench/releases/latest).
 2. Put them in `.obsidian/plugins/hugo-workbench/` inside your vault.
