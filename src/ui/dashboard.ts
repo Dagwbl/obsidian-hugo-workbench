@@ -8,7 +8,7 @@ import type { PageEntry, PageFilter } from '../types'
 import { openPage } from './actions'
 import { renderLanguageChips } from './chips'
 import { CollectionList } from './collections'
-import { MovePostModal } from './move'
+import { giveFolder, MovePostModal } from './move'
 import { NewCollectionModal } from './new-collection'
 import { NewPostModal } from './new-post'
 import { PublishModal } from './publish'
@@ -113,6 +113,7 @@ export class DashboardView extends ItemView {
     this.clearButton = summary.createEl('button', { text: 'Clear filters', cls: 'hwb-text-button', attr: { type: 'button' } })
     this.clearButton.addEventListener('click', () => this.clearFilters())
     const actions = summary.createDiv({ cls: 'hwb-actions' })
+    iconButton(actions, 'house', 'Open home', () => void this.plugin.openHome())
     iconButton(actions, 'refresh-cw', 'Refresh pages', () => void store.reload())
     actions.createEl('button', { text: 'Publish…', attr: { type: 'button' } })
       .addEventListener('click', () => new PublishModal(this.plugin).open())
@@ -153,10 +154,15 @@ export class DashboardView extends ItemView {
   }
 
   private clearFilters() {
-    Object.assign(this.filter, EMPTY_FILTER)
+    this.show({})
+    this.inputs[0]?.el.focus()
+  }
+
+  /** Replaces all filters. */
+  show(filter: Partial<PageFilter>) {
+    Object.assign(this.filter, EMPTY_FILTER, filter)
     for (const { key, el } of this.inputs) el.value = this.filter[key]
     this.setFilter({})
-    this.inputs[0]?.el.focus()
   }
 
   private updateSelects() {
@@ -265,6 +271,7 @@ export class DashboardView extends ItemView {
       new Menu()
         .addItem((item) => item.setTitle('Open').setIcon('file').onClick((e) => void openPage(this.app, page.path, e)))
         .addItem((item) => item.setTitle('Move to another collection…').setIcon('folder-input').onClick(() => new MovePostModal(this.plugin, page).open()))
+        .addItem((item) => item.setTitle('Give it a folder for its files').setIcon('folder-archive').setDisabled(page.bundle !== null).onClick(() => void giveFolder(this.plugin, page)))
         .showAtMouseEvent(evt)
     })
     if (page.bundle) this.renderFiles(title, page.bundle)

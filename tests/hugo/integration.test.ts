@@ -66,6 +66,12 @@ describe('HugoCli', () => {
     }
   })
 
+  it('uses the archetype it is told to', async () => {
+    const root = await tempDir({ ...SITE, 'archetypes/diary.md': '---\ntitle: "D {{ .File.ContentBaseName }}"\n---\n' })
+    await new HugoCli(binary, root).newContent('content/posts/2026-01-02.zh.md', 'diary')
+    expect(await readFile(join(root, 'content/posts/2026-01-02.zh.md'), 'utf8')).toContain('title: "D 2026-01-02"')
+  })
+
   it('never overwrites, and refuses paths outside the content folders', async () => {
     const root = await tempDir(SITE)
     const cli = new HugoCli(binary, root)

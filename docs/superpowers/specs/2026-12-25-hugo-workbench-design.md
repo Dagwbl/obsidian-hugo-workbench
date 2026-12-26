@@ -36,6 +36,8 @@ Desktop only. TypeScript, Obsidian DOM API, no UI framework. MIT with Front Matt
 
 - **Collections.** `_index` files are the pages of folders, not posts; an `index` file makes its folder one post. The list uses Hugo's titles and weights. A missing page is pointed out only beside folders that have one, or in the main sections, so folders per month stay quiet.
 - **Moving.** Every translation moves or none does. Redirects are written after the move from the addresses Hugo reports, as relative aliases: the meaning of `/x` changed in Hugo 0.155. Existing relative aliases are adjusted, and any that name the new address are dropped, or the page would redirect to itself.
+- **Home and post types.** Replaces a homepage note and QuickAdd for a Hugo site, not in general: no macros, no scripts. A type is one path pattern, an archetype and a language. A type without a title opens today's page in whatever language it exists, so a second diary is never started. Drafts on the home page come from the main sections only, or diary drafts would fill it.
+- **A folder for a post.** Uses the same steps as moving. Refused if the folder already holds other pages, because they would stop being pages.
 
 ## Not yet
 Media library, tag cleanup, shortcode inserter. **Never:** AI features, other site generators.

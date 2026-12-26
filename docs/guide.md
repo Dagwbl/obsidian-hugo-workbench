@@ -12,6 +12,23 @@ The plugin finds your site when the vault is:
 
 If there are several sites, or yours is somewhere else, set **Site folder** in the settings. The content folder must be inside the vault.
 
+## Home page and post types
+
+The home page shows drafts and recent posts from your `mainSections`. The activity chart and the counts cover every folder. A post and its translations count as one. Click a day to see its posts.
+
+A **post type** is a kind of post you write often. Add one under **Settings → Hugo Workbench → Post types**:
+
+| Field | Example | Notes |
+|---|---|---|
+| File | `diary/{{YYYY}}/{{YYYY-MM-DD}}` | Inside the content folder. `{{title}}` is the title. Anything else in `{{ }}` is a date in [Moment's format](https://momentjs.com/docs/#/displaying/format/). |
+| Archetype | `diary` | Uses `archetypes/diary.md`. Empty lets Hugo choose by folder. |
+| Ask for a title | Off for a diary | When off, the button opens the page, or creates it if there is none in any language. |
+| Add text as | `### {{HH:mm}} {{text}}` | Adds a second button that puts your text at the end of the page. |
+
+Each type also gets commands, so you can give it a hotkey.
+
+**Give post a folder for its files** turns `trip.md` into `trip/index.md`, with its translations. Images you put in that folder belong to the post.
+
 ## Collections
 
 Hugo gives two filenames a special meaning, and so does the plugin:
@@ -41,6 +58,8 @@ If the remote changed the same lines as you, the merge is undone and your commit
 | Hugo path | Found automatically | Set it if Hugo is somewhere unusual. |
 | Server arguments | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
 | Translated folders | Your `mainSections` | Where the dashboard points out missing translations. `*` means everywhere. |
+| Open home at startup | Off | Shows the home page when the vault opens. |
+| Post types | None | See [above](#home-page-and-post-types). |
 | Required fields | `title, date` | A missing one is shown as a problem. |
 | Longest title | 60 | Chinese, Japanese and Korean characters count as two. |
 | Longest description | 160 | Counted the same way. |

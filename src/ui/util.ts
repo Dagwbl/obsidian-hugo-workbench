@@ -1,5 +1,6 @@
-import { setIcon } from 'obsidian'
+import { moment, setIcon } from 'obsidian'
 import type { Menu } from 'obsidian'
+import type { Moment } from 'moment'
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -50,4 +51,15 @@ export function showMenu(menu: Menu, button: HTMLElement, evt: MouseEvent) {
 /** Percent-encoded Chinese and the like, shown as text. */
 export function readableUrl(url: string): string {
   try { return decodeURI(url) } catch { return url }
+}
+
+// Obsidian's types export moment in a form that cannot be called.
+const dateOf = moment as unknown as (date?: string) => Moment
+
+export const formatDay = (date: string | undefined, pattern: string) => dateOf(date).format(pattern)
+
+/** Formats one fixed moment, now, with moment's patterns such as YYYY-MM-DD. */
+export function dateFormatter(): (pattern: string) => string {
+  const now = dateOf()
+  return (pattern) => now.format(pattern)
 }

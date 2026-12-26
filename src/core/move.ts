@@ -19,6 +19,23 @@ export function planMove(versions: PageEntry[], folder: string, site: HugoSite):
   return [...renames].map(([from, to]) => ({ from, to }))
 }
 
+/** What to rename to give a page a folder of its own: a.fr.md becomes a/index.fr.md. */
+export function planBundle(versions: PageEntry[]): Rename[] {
+  return versions.filter((p) => p.bundle === null).map(({ path, translationKey }) => {
+    const name = nameOf(translationKey)
+    const folder = parentOf(path)
+    return { from: path, to: `${folder ? `${folder}/` : ''}${name}/index${nameOf(path).slice(name.length)}` }
+  })
+}
+
+/** Why the page cannot get a folder, or null. Other pages already in that folder would stop being pages. */
+export function bundleProblem(versions: PageEntry[], all: PageEntry[]): string | null {
+  const renames = planBundle(versions)
+  if (!renames.length) return 'It already has a folder of its own.'
+  const inside = all.find((p) => renames.some(({ to }) => p.path.startsWith(`${parentOf(to)}/`)))
+  return inside ? `${parentOf(inside.path)} already holds other pages, such as ${inside.path}.` : null
+}
+
 /** Where a path ends up once the renames are done. */
 export function renamed(path: string, renames: Rename[]): string {
   const hit = renames.find(({ from }) => path === from || path.startsWith(`${from}/`))

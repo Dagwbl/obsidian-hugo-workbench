@@ -1,8 +1,11 @@
 import { Plugin } from 'obsidian'
+import type { PageEntry, PageFilter } from './types'
 import { DASHBOARD_VIEW, DashboardView } from './ui/dashboard'
-import { MovePostModal } from './ui/move'
+import { giveFolder, MovePostModal } from './ui/move'
 import { NewCollectionModal } from './ui/new-collection'
 import { NewPostModal } from './ui/new-post'
+import { AddEntryModal, startPost } from './ui/post-type'
+import { HOME_VIEW, HomeView } from './ui/home'
 import { PREVIEW_VIEW, PreviewView } from './ui/preview'
 import { PublishModal } from './ui/publish'
 import { ServerHost } from './ui/server-host'
@@ -27,31 +30,56 @@ export default class HugoWorkbenchPlugin extends Plugin {
     // Obsidian does not promise the quit event, for example when the window reloads.
     this.registerDomEvent(window, 'beforeunload', () => this.server.kill())
 
+    this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, this))
     this.registerView(DASHBOARD_VIEW, (leaf) => new DashboardView(leaf, this))
     this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, this))
     this.registerView(PREVIEW_VIEW, (leaf) => new PreviewView(leaf, this))
     this.addSettingTab(new WorkbenchSettingTab(this))
 
+    this.addRibbonIcon('house', 'Open Hugo home', () => void this.openHome())
     this.addRibbonIcon('newspaper', 'Open Hugo dashboard', () => void this.openDashboard())
+    this.addCommand({ id: 'open-home', name: 'Open home', callback: () => void this.openHome() })
     this.addCommand({ id: 'open-dashboard', name: 'Open dashboard', callback: () => void this.openDashboard() })
     this.addCommand({ id: 'open-post-details', name: 'Open post details', callback: () => void this.openSidebar() })
     this.addCommand({ id: 'new-post', name: 'New post', callback: () => new NewPostModal(this).open() })
     this.addCommand({ id: 'new-collection', name: 'New collection', callback: () => new NewCollectionModal(this).open() })
-    this.addCommand({
-      id: 'move-post', name: 'Move post to another collection',
-      checkCallback: (checking) => {
-        const file = this.app.workspace.getActiveFile()
-        const page = file && this.store.content.pages.find((p) => p.path === file.path)
-        if (page && !checking) new MovePostModal(this, page).open()
-        return !!page
-      },
-    })
+    this.addPostCommand('move-post', 'Move post to another collection', (page) => new MovePostModal(this, page).open())
+    this.addPostCommand('give-folder', 'Give post a folder for its files', (page) => void giveFolder(this, page))
     this.addCommand({ id: 'open-preview', name: 'Open preview', callback: () => void this.openPreview() })
     this.addCommand({ id: 'publish', name: 'Publish changes', callback: () => new PublishModal(this).open() })
     this.addCommand({ id: 'toggle-server', name: 'Start or stop server', callback: () => void this.server.toggle() })
     this.addCommand({ id: 'refresh', name: 'Refresh pages', callback: () => void this.store.reload() })
 
-    this.app.workspace.onLayoutReady(() => this.store.start())
+    this.registerPostTypes()
+    this.app.workspace.onLayoutReady(() => {
+      this.store.start()
+      if (this.settings.homeAtStartup) void this.openHome()
+    })
+  }
+
+  private addPostCommand(id: string, name: string, run: (page: PageEntry) => void) {
+    this.addCommand({
+      id, name,
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile()
+        const page = file && this.store.content.pages.find((p) => p.path === file.path)
+        if (page && !checking) run(page)
+        return !!page
+      },
+    })
+  }
+
+  private typeCommands: string[] = []
+
+  /** Gives every post type its commands. Call again after a change. */
+  registerPostTypes() {
+    for (const id of this.typeCommands) this.removeCommand(id)
+    this.typeCommands = this.settings.postTypes.flatMap((type) => {
+      this.addCommand({ id: `new-${type.id}`, name: `New: ${type.name}`, callback: () => startPost(this, type) })
+      if (!type.entry) return [`new-${type.id}`]
+      this.addCommand({ id: `add-to-${type.id}`, name: `Add to: ${type.name}`, callback: () => new AddEntryModal(this, type).open() })
+      return [`new-${type.id}`, `add-to-${type.id}`]
+    })
   }
 
   saveSettings() { return this.saveData(this.settings) }
@@ -70,15 +98,24 @@ export default class HugoWorkbenchPlugin extends Plugin {
     await this.server.start()
   }
 
-  private async openDashboard() {
+  openHome() { return this.openTab(HOME_VIEW) }
+
+  /** With a filter, shows only that. */
+  async openDashboard(filter?: Partial<PageFilter>) {
+    const leaf = await this.openTab(DASHBOARD_VIEW)
+    if (filter && leaf.view instanceof DashboardView) leaf.view.show(filter)
+  }
+
+  private async openTab(type: string) {
     const { workspace } = this.app
-    let leaf = workspace.getLeavesOfType(DASHBOARD_VIEW)[0]
+    let leaf = workspace.getLeavesOfType(type)[0]
     if (!leaf) {
       leaf = workspace.getLeaf('tab')
-      await leaf.setViewState({ type: DASHBOARD_VIEW, active: true })
+      await leaf.setViewState({ type, active: true })
     }
     workspace.setActiveLeaf(leaf, { focus: true })
     await workspace.revealLeaf(leaf)
+    return leaf
   }
 
   private async openSidebar() {

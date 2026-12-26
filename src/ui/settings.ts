@@ -1,8 +1,10 @@
 import { debounce, PluginSettingTab, Setting } from 'obsidian'
 import type { SettingDefinitionGroup, SettingDefinitionRender } from 'obsidian'
 import { MAIN_SECTIONS } from '../core/pages'
+import type { PostType } from '../core/post-types'
 import type HugoWorkbenchPlugin from '../main'
 import type { HugoSite, PageFilter } from '../types'
+import { PostTypeModal } from './post-type'
 import { cleanDir } from './util'
 
 export interface WorkbenchSettings {
@@ -17,6 +19,8 @@ export interface WorkbenchSettings {
   descriptionMax: number
   followActive: boolean
   filter: PageFilter
+  postTypes: PostType[]
+  homeAtStartup: boolean
   /** Folders shown open in the collection list. Null until one is opened or closed: the main sections. */
   openCollections: string[] | null
   /** Last settings read from Hugo, so languages are still known when Hugo is not available. */
@@ -38,6 +42,8 @@ const DEFAULTS: WorkbenchSettings = {
   descriptionMax: 160,
   followActive: true,
   filter: EMPTY_FILTER,
+  postTypes: [],
+  homeAtStartup: false,
   openCollections: null,
   lastSite: null,
 }
@@ -74,6 +80,30 @@ export class WorkbenchSettingTab extends PluginSettingTab {
         settings.translatedFolders = value.split(',').map(cleanDir).filter(Boolean)
         this.checksChanged()
       }, main?.join(', ') ?? '*'),
+      {
+        name: 'Open home at startup',
+        desc: 'Show the Hugo home page when this vault opens.',
+        render: (setting) => {
+          setting.addToggle((toggle) => {
+            toggle.toggleEl.setAttribute('aria-label', 'Open home at startup')
+            toggle.setValue(settings.homeAtStartup).onChange((value) => {
+              settings.homeAtStartup = value
+              void this.plugin.saveSettings()
+            })
+          })
+        },
+      },
+      {
+        type: 'group',
+        heading: 'Post types',
+        items: [...settings.postTypes.map((type) => this.postType(type)), {
+          name: 'Add a post type',
+          desc: 'Such as a diary, a note or a recipe. Each gets a button on the home page and a command.',
+          render: (setting) => {
+            setting.addButton((button) => button.setButtonText('Add').onClick(() => this.editType(null)))
+          },
+        }],
+      },
       {
         type: 'group',
         heading: 'Checks',
@@ -143,6 +173,45 @@ export class WorkbenchSettingTab extends PluginSettingTab {
         return this.plugin.store.onChange(() => setting.setDesc(describe()))
       },
     }
+  }
+
+  private postType(type: PostType): SettingDefinitionRender {
+    const { postTypes } = this.plugin.settings
+    return {
+      name: [type.icon, type.name].filter(Boolean).join(' '),
+      desc: type.path,
+      render: (setting) => {
+        const at = postTypes.indexOf(type)
+        if (at > 0) {
+          setting.addExtraButton((button) => button.setIcon('arrow-up').setTooltip(`Move ${type.name} up`).onClick(() => {
+            postTypes.splice(at - 1, 0, ...postTypes.splice(at, 1))
+            this.typesChanged()
+          }))
+        }
+        setting.addButton((button) => {
+          button.setButtonText('Edit').onClick(() => this.editType(type))
+          button.buttonEl.setAttribute('aria-label', `Edit ${type.name}`)
+        })
+      },
+    }
+  }
+
+  private editType(type: PostType | null) {
+    const { postTypes } = this.plugin.settings
+    new PostTypeModal(this.plugin, type, (saved) => {
+      const at = type ? postTypes.indexOf(type) : postTypes.length
+      postTypes.splice(at, 1, ...(saved ? [saved] : []))
+      this.typesChanged()
+    }).open()
+  }
+
+  private typesChanged() {
+    void this.plugin.saveSettings()
+    this.plugin.registerPostTypes()
+    this.plugin.store.emit()
+    // Before Obsidian 1.13 there is no update().
+    if (typeof this.update === 'function') this.update()
+    else this.display()
   }
 
   private limit(name: string, key: 'titleMax' | 'descriptionMax'): SettingDefinitionRender {

@@ -1,6 +1,6 @@
 import { Keymap, MarkdownView, Notice } from 'obsidian'
 import type { App, TFile, UserEvent } from 'obsidian'
-import { setFrontMatterValue, translationSkeleton } from '../core/frontmatter'
+import { getField, parseFrontMatter, setFrontMatterValue, translationSkeleton } from '../core/frontmatter'
 import { translationPath } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
 import type { PageEntry } from '../types'
@@ -68,6 +68,22 @@ export async function createTranslation(plugin: HugoWorkbenchPlugin, page: PageE
   } catch (e) {
     new Notice(`The translation was not created. ${messageOf(e)}`)
   }
+}
+
+/** Creates a page from its archetype and gives it a title. Rejects when Hugo could not create it. */
+export async function createPage(plugin: HugoWorkbenchPlugin, path: string, archetype: string, title = ''): Promise<TFile> {
+  const { app, store } = plugin
+  if (!store.cli) throw new Error(store.problem ?? 'Still looking for Hugo. Try again in a moment.')
+  await store.cli.newContent(store.toSite(path) ?? path, archetype)
+  const file = await waitForFile(app, path)
+  if (title) {
+    const { data, format } = parseFrontMatter(await app.vault.read(file))
+    if (getField(data, 'title') !== title) {
+      if (format === 'json') new Notice('The post was created. Set its title by hand: JSON front matter cannot be edited here.')
+      else await editValue(app, path, 'title', title)
+    }
+  }
+  return file
 }
 
 /** Waits for Obsidian to notice a file that Hugo wrote. */

@@ -2,12 +2,13 @@ import { AbstractInputSuggest, Modal, Notice, normalizePath, Setting } from 'obs
 import type { App, TextComponent } from 'obsidian'
 import { slugify } from '../core/checks'
 import { buildCollections, flatten } from '../core/collections'
-import { getField, parseFrontMatter } from '../core/frontmatter'
 import { buildPage } from '../core/pages'
+import { postPlace } from '../core/post-types'
+import type { PostType } from '../core/post-types'
 import type HugoWorkbenchPlugin from '../main'
 import type { HugoSite } from '../types'
-import { editValue, openPage, waitForFile } from './actions'
-import { cleanDir, messageOf, withAncestors } from './util'
+import { createPage, openPage } from './actions'
+import { cleanDir, dateFormatter, messageOf, withAncestors } from './util'
 
 type Target = { path: string } | { hint: string } | { problem: string }
 
@@ -70,10 +71,13 @@ export function folderProblem(folder: string): string | null {
 }
 
 export class NewPostModal extends Modal {
+  private readonly type: PostType | null
+  /** One moment for the whole window, so the filename does not change while typing. */
+  private readonly formatDate = dateFormatter()
   private folder: string
   private language: string
   private postTitle = ''
-  private name = ''
+  private name: string
   private nameEdited = false
   private busy = false
   private closed = false
@@ -82,27 +86,30 @@ export class NewPostModal extends Modal {
   private errorEl!: HTMLElement
   private createButton!: HTMLButtonElement
 
-  constructor(private readonly plugin: HugoWorkbenchPlugin, defaults: { folder?: string; language?: string } = {}) {
+  constructor(private readonly plugin: HugoWorkbenchPlugin, defaults: { folder?: string; language?: string; type?: PostType } = {}) {
     super(plugin.app)
     const { store } = plugin
     const active = this.app.workspace.getActiveFile()
     const page = active ? store.get(active.path) : undefined
-    this.folder = defaults.folder || page?.folder || ''
-    this.language = defaults.language || page?.language || store.site.defaultLanguage
+    this.type = defaults.type ?? null
+    const place = this.type && postPlace(this.type, '', this.formatDate)
+    this.name = place?.name ?? ''
+    this.folder = place?.folder ?? (defaults.folder || page?.folder || '')
+    this.language = this.type ? this.type.language || store.site.defaultLanguage : defaults.language || page?.language || store.site.defaultLanguage
     if (!store.site.languages.some((l) => l.key === this.language)) this.language = store.site.languages[0]!.key
   }
 
   onOpen() {
     const { contentEl, plugin } = this
     const { site } = plugin.store
-    this.setTitle('New post')
+    this.setTitle(this.type ? `New ${this.type.name}` : 'New post')
     contentEl.addClass('hwb-new-post')
 
     new Setting(contentEl).setName('Title').addText((text) => {
       text.onChange((value) => {
         this.postTitle = value.trim()
         if (!this.nameEdited) {
-          this.name = slugify(value)
+          this.name = this.type ? postPlace(this.type, value, this.formatDate).name : slugify(value)
           this.nameField.inputEl.value = this.name
         }
         this.changed()
@@ -134,7 +141,7 @@ export class NewPostModal extends Modal {
     }
 
     new Setting(contentEl).setName('Filename').addText((text) => {
-      this.nameField = text
+      this.nameField = text.setValue(this.name)
       text.inputEl.setAttribute('aria-label', 'Filename')
       text.onChange((value) => {
         this.name = value
@@ -200,14 +207,12 @@ export class NewPostModal extends Modal {
 
   private async submit() {
     const target = this.target()
-    const { cli } = this.plugin.store
-    if (this.busy || !('path' in target) || !cli) return
+    if (this.busy || !('path' in target)) return
     const { path } = target
-    const title = this.postTitle
     this.busy = true
     this.changed()
     try {
-      await cli.newContent(this.plugin.store.toSite(path) ?? path)
+      await createPage(this.plugin, path, this.type?.archetype ?? '', this.postTitle)
     } catch (e) {
       if (this.closed) {
         new Notice(`The post was not created. ${messageOf(e)}`)
@@ -218,18 +223,7 @@ export class NewPostModal extends Modal {
       this.errorEl.setText(messageOf(e))
       return
     }
-    // The file exists from here on, so trying again would only fail.
     this.close()
-    try {
-      const file = await waitForFile(this.app, path)
-      const fm = parseFrontMatter(await this.app.vault.read(file))
-      if (title && getField(fm.data, 'title') !== title) {
-        if (fm.format === 'json') new Notice(`The post was created. Set its title by hand: JSON front matter cannot be edited here.`)
-        else await editValue(this.app, path, 'title', title)
-      }
-      await openPage(this.app, path)
-    } catch (e) {
-      new Notice(messageOf(e))
-    }
+    await openPage(this.app, path)
   }
 }

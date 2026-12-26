@@ -1,7 +1,7 @@
 import { Modal, Notice, Setting } from 'obsidian'
 import type { App, ToggleComponent } from 'obsidian'
 import { asText, getField, parseFrontMatter, setFrontMatterList } from '../core/frontmatter'
-import { aliasesAfterMove, expectedUrl, moveProblem, planMove, renamed } from '../core/move'
+import { aliasesAfterMove, bundleProblem, expectedUrl, moveProblem, planBundle, planMove, renamed } from '../core/move'
 import type { Rename } from '../core/move'
 import type HugoWorkbenchPlugin from '../main'
 import type { PageEntry } from '../types'
@@ -107,29 +107,13 @@ export class MovePostModal extends Modal {
   private async submit() {
     const target = this.target()
     if (this.busy || !('folder' in target)) return
-    const { store } = this.plugin
     this.busy = true
     this.changed()
     const step = (text: string) => { if (!this.closed) this.statusEl.setText(text) }
     try {
-      step('Checking the site as it is now…')
-      for (const { path } of this.versions) {
-        const file = this.app.vault.getFileByPath(path)
-        if (file) await saveOpenEditors(this.app, file)
-      }
-      const [builds] = await Promise.all([this.buildError().then((e) => e === null), store.refreshList()])
-      if (store.problem) throw new Error(store.problem)
-      const old = this.versions.map(({ path }) => ({ path, url: store.get(path)?.permalink ?? null }))
-      step('Moving…')
-      await renameAll(this.app, target.renames)
-      const moved = old.map(({ path, url }) => ({ path: renamed(path, target.renames), url }))
-      step('Checking the new addresses…')
-      const problems = await this.keepAddresses(moved)
+      const problems = await relocate(this.plugin, this.versions, target.renames, this.redirect, step)
       this.close()
-      new Notice(problems.length ? `Moved, but check this:\n${problems.join('\n')}` : `Moved to ${target.folder}.`, problems.length ? 0 : undefined)
-      // Other pages may name the old file in a ref shortcode, which stops the whole site from building.
-      const error = builds ? await this.buildError() : null
-      if (error) new Notice(`Since the move, Hugo cannot build the site:\n${error}`, 0)
+      report(`Moved to ${target.folder || 'the top of the site'}.`, 'Moved, but check this:', problems)
     } catch (e) {
       const message = `The post was not moved. ${messageOf(e)}`
       this.busy = false
@@ -142,51 +126,82 @@ export class MovePostModal extends Modal {
       this.errorEl.setText(message)
     }
   }
+}
 
-  /** Writes redirects from what Hugo reports. Returns what went wrong: the files have moved by now. */
-  private async keepAddresses(moved: { path: string; url: string | null }[]): Promise<string[]> {
-    const { store } = this.plugin
-    const problems: string[] = []
-    try {
-      for (let i = 0; moved.some(({ path }) => !store.get(path)); i++) {
-        if (i === 100) throw new Error('Obsidian has not picked up the moved files.')
-        await sleep(100)
-      }
-      await store.refreshList()
-      if (store.problem) throw new Error(store.problem)
-    } catch (e) {
-      return [`No redirect was added. ${messageOf(e)}`]
-    }
-    for (const { path, url } of moved) {
-      try {
-        const now = store.get(path)?.permalink
-        const file = this.app.vault.getFileByPath(path)
-        if (!url || !now || !file) {
-          if (this.redirect) problems.push(`${path} has no redirect, because Hugo gave it no address.`)
-          continue
-        }
-        const edit = (text: string) => {
-          const field = getField(parseFrontMatter(text).data, 'aliases')
-          const before = (Array.isArray(field) ? field : [field]).map(asText).filter(Boolean)
-          const after = aliasesAfterMove(before, url, now, this.redirect, store.site)
-          return JSON.stringify(before) === JSON.stringify(after) ? text : setFrontMatterList(text, 'aliases', after)
-        }
-        await this.app.vault.process(file, edit)
-      } catch (e) {
-        problems.push(`${path} has no redirect from ${readableUrl(url ?? '')}. ${messageOf(e)}`)
-      }
-    }
-    return problems
-  }
+function report(done: string, check: string, problems: string[]) {
+  new Notice(problems.length ? `${check}\n${problems.join('\n')}` : done, problems.length ? 0 : undefined)
+}
 
-  private async buildError(): Promise<string | null> {
+/** Gives a page a folder of its own, for its images and other files. */
+export async function giveFolder(plugin: HugoWorkbenchPlugin, page: PageEntry) {
+  const { store } = plugin
+  try {
+    if (!store.cli || store.problem) throw new Error(store.problem ?? 'Still looking for Hugo. Try again in a moment.')
+    const { existing, conflicts } = store.statusOf(page)
+    if (conflicts.length) throw new Error(`${conflicts.join(' and ')} claim the same language. Rename one of them first.`)
+    const versions = Object.values(existing).flatMap((path) => store.get(path) ?? [])
+    const problem = bundleProblem(versions, store.all)
+    if (problem) throw new Error(problem)
+    const problems = await relocate(plugin, versions, planBundle(versions), versions.some((p) => !p.draft))
+    report('The post has its own folder now. Files you put in it belong to the post.', 'The post has its own folder now, but check this:', problems)
+  } catch (e) {
+    new Notice(`Nothing was changed. ${messageOf(e)}`)
+  }
+}
+
+/** Renames files and keeps their old addresses working. Rejects if nothing moved; returns what went wrong afterwards. */
+async function relocate(plugin: HugoWorkbenchPlugin, versions: PageEntry[], renames: Rename[], redirect: boolean, step: (text: string) => void = () => {}): Promise<string[]> {
+  const { app, store } = plugin
+  const buildError = () => store.cli?.check().then(() => null, messageOf) ?? null
+  step('Checking the site as it is now…')
+  for (const { path } of versions) {
+    const file = app.vault.getFileByPath(path)
+    if (file) await saveOpenEditors(app, file)
+  }
+  const [errorBefore] = await Promise.all([buildError(), store.refreshList()])
+  if (store.problem) throw new Error(store.problem)
+  const old = versions.map(({ path }) => ({ path, url: store.get(path)?.permalink ?? null }))
+  step('Moving…')
+  await renameAll(app, renames)
+  step('Checking the new addresses…')
+  const problems = await keepAddresses(plugin, old.map(({ path, url }) => ({ path: renamed(path, renames), url })), redirect)
+  // Other pages may name the old file in a ref shortcode, which stops the whole site from building.
+  const error = errorBefore === null ? await buildError() : null
+  return error ? [...problems, `Hugo can no longer build the site:\n${error}`] : problems
+}
+
+/** Writes redirects from what Hugo reports. Returns what went wrong: the files have moved by now. */
+async function keepAddresses({ app, store }: HugoWorkbenchPlugin, moved: { path: string; url: string | null }[], redirect: boolean): Promise<string[]> {
+  const problems: string[] = []
+  try {
+    for (let i = 0; moved.some(({ path }) => !store.get(path)); i++) {
+      if (i === 100) throw new Error('Obsidian has not picked up the moved files.')
+      await sleep(100)
+    }
+    await store.refreshList()
+    if (store.problem) throw new Error(store.problem)
+  } catch (e) {
+    return [`No redirect was added. ${messageOf(e)}`]
+  }
+  for (const { path, url } of moved) {
     try {
-      await this.plugin.store.cli?.check()
-      return null
+      const now = store.get(path)?.permalink
+      const file = app.vault.getFileByPath(path)
+      if (!url || !now || !file) {
+        if (redirect) problems.push(`${path} has no redirect, because Hugo gave it no address.`)
+        continue
+      }
+      await app.vault.process(file, (text) => {
+        const field = getField(parseFrontMatter(text).data, 'aliases')
+        const before = (Array.isArray(field) ? field : [field]).map(asText).filter(Boolean)
+        const after = aliasesAfterMove(before, url, now, redirect, store.site)
+        return JSON.stringify(before) === JSON.stringify(after) ? text : setFrontMatterList(text, 'aliases', after)
+      })
     } catch (e) {
-      return messageOf(e)
+      problems.push(`${path} has no redirect from ${readableUrl(url ?? '')}. ${messageOf(e)}`)
     }
   }
+  return problems
 }
 
 /** All or nothing: one version left behind would no longer be a translation of the others. */

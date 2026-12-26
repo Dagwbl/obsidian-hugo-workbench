@@ -112,7 +112,7 @@ export class HugoCli {
   }
 
   /** `path` is vault-relative and includes the content dir. Rejects with Hugo's own message; never overwrites. */
-  async newContent(path: string): Promise<void> {
+  async newContent(path: string, archetype = ''): Promise<void> {
     const { languages } = await this.site()
     const inContent = languages.some(({ contentDir }) => path.startsWith(`${contentDir}/`))
     if (!inContent || path.includes('\\') || path.split('/').includes('..')) {
@@ -122,7 +122,7 @@ export class HugoCli {
     if (await lstat(target).catch(() => null)) throw new Error(`${path} already exists.`)
 
     // The content dir stays in the argument: without it Hugo may pick another language's folder.
-    const failure = await this.run(['new', 'content', '--', path]).then(() => null, (error: Error) => error)
+    const failure = await this.run(['new', 'content', ...(archetype ? ['--kind', archetype] : []), '--', path]).then(() => null, (error: Error) => error)
     const created = await stat(target).catch(() => null)
     // Hugo also exits 1 for unrelated site errors after writing a good file.
     if (created?.isFile() && !isUnfinished(await readFile(target, 'utf8'))) return

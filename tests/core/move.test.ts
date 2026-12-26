@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aliasesAfterMove, expectedUrl, moveProblem, planMove, renamed } from '../../src/core/move'
+import { aliasesAfterMove, bundleProblem, expectedUrl, moveProblem, planBundle, planMove, renamed } from '../../src/core/move'
 import { buildPage } from '../../src/core/pages'
 import type { HugoSite } from '../../src/types'
 
@@ -71,4 +71,14 @@ it.each([
   ['https://h.io/posts/a/', 'posts/note', 'posts/essay', null],
 ])('expects %s to move from %s to %s as %s', (url, from, to, expected) => {
   expect(expectedUrl(url, from, to)).toBe(expected)
+})
+
+it('gives a page and its translations one folder, unless other pages are in it', () => {
+  const page = (path: string, s = site) => buildPage(path, '', s)
+  const versions = [page('content/p/a.b.md'), page('content/p/a.b.zh.md')]
+  expect(planBundle(versions)).toEqual([{ from: 'content/p/a.b.md', to: 'content/p/a.b/index.md' }, { from: 'content/p/a.b.zh.md', to: 'content/p/a.b/index.zh.md' }])
+  expect(planBundle([page('c/zh/a.md', dirs)])).toEqual([{ from: 'c/zh/a.md', to: 'c/zh/a/index.md' }])
+  expect(bundleProblem(versions, versions)).toBeNull()
+  expect(bundleProblem(versions, [...versions, page('content/p/a.b/x.md')])).toMatch(/already holds/)
+  expect(bundleProblem([page('content/p/t/index.md')], [])).toMatch(/already has/)
 })

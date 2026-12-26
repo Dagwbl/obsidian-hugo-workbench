@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest'
+import { activityWeeks, withoutTranslations } from '../../src/core/activity'
+import { buildPage } from '../../src/core/pages'
+import { appendEntry, fill, newTypeId, postPlace, postTypeProblem } from '../../src/core/post-types'
+import type { PostType } from '../../src/core/post-types'
+import type { HugoSite } from '../../src/types'
+
+const format = (pattern: string) => pattern.replace('YYYY', '2026').replace('MM', '01').replace('DD', '02').replace('HH', '14').replace('mm', '30')
+const type = (change: Partial<PostType> = {}): PostType => ({ id: 'd', name: 'Diary', icon: '', path: 'diary/{{YYYY}}/{{YYYY-MM-DD}}', archetype: '', language: '', askTitle: false, entry: '', ...change })
+
+it('fills in dates and words, and leaves inserted text alone', () => {
+  expect(fill('### {{HH:mm}} {{ text }}', format, { text: 'cost $& {{YYYY}}' })).toBe('### 14:30 cost $& {{YYYY}}')
+})
+
+it('works out folder and filename', () => {
+  expect(postPlace(type(), '', format)).toEqual({ folder: 'diary/2026', name: '2026-01-02' })
+  expect(postPlace(type({ path: '/posts/{{YYYY}}-{{title}}.md' }), 'Hello, World', format)).toEqual({ folder: 'posts', name: '2026-hello-world' })
+  expect(postPlace(type({ path: 'posts/{{YYYY}}-{{title}}' }), '  ', format)).toEqual({ folder: 'posts', name: '' })
+  expect(postPlace(type({ path: '{{YYYY}}' }), '', format)).toEqual({ folder: '', name: '2026' })
+})
+
+it.each([
+  [{}, null], [{ askTitle: true, path: 'p/{{title}}' }, null], [{ entry: '### {{HH:mm}} {{text}}' }, null],
+  [{ name: ' ' }, /name/], [{ path: '' }, /where/], [{ path: 'p/{{title}}' }, /Ask for a title/], [{ askTitle: true, path: '{{title}}/a' }, /Only the filename/],
+  [{ path: 'd/{{HH:mm}}' }, /character/], [{ path: '../x/a' }, /character/], [{ entry: 'x' }, /\{\{text\}\}/], [{ askTitle: true, path: '{{title}}', entry: '{{text}}' }, /without/],
+] as [Partial<PostType>, RegExp | null][])('checks %j', (change, expected) => {
+  const problem = postTypeProblem(type(change), format)
+  if (expected) expect(problem).toMatch(expected)
+  else expect(problem).toBeNull()
+})
+
+it('gives each type its own id', () => {
+  expect(newTypeId('My Note', ['my-note', 'my-note-2'])).toBe('my-note-3')
+  expect(newTypeId('📓', [])).toBe('type')
+})
+
+it.each([
+  ['---\na: 1\n---\n', '---\na: 1\n---\n\n### x\n'], ['---\na: 1\n---\nhi\n\n\n', '---\na: 1\n---\nhi\n\n### x\n'],
+  ['a\r\nb', 'a\r\nb\r\n\r\n### x\r\n'], ['', '### x\n'],
+])('appends to %j', (source, expected) => expect(appendEntry(source, '### x\n')).toBe(expected))
+
+describe('activity', () => {
+  const lang = (key: string, weight: number) => ({ key, label: key, weight, contentDir: 'content' })
+  const site: HugoSite = { baseUrl: '', contentDir: 'content', defaultLanguage: 'en', languages: [lang('en', 1), lang('zh', 2)] }
+  const page = (path: string, date: string) => buildPage(`content/${path}`, `---\ndate: ${date}\n---\n`, site)
+
+  it('counts a post and its translation once, and ends today', () => {
+    const pages = [page('a.md', '2026-01-01'), page('a.zh.md', '2026-01-01'), page('b.md', '2026-01-01'), page('c.md', '2025-12-29'), page('d.md', '2026-02-01')]
+    expect(withoutTranslations(pages)).toHaveLength(4)
+    // 2 January 2026 is a Friday.
+    const weeks = activityWeeks(pages, '2026-01-02', 1, 2)
+    expect(weeks.map((w) => w.map((d) => d && d.date.slice(5)))).toEqual([
+      ['12-22', '12-23', '12-24', '12-25', '12-26', '12-27', '12-28'], ['12-29', '12-30', '12-31', '01-01', '01-02', null, null],
+    ])
+    expect(weeks[1]!.map((d) => d?.count)).toEqual([1, 0, 0, 2, 0, undefined, undefined])
+    expect(activityWeeks(pages, '2026-01-04', 0, 1)[0]!.map((d) => d?.date.slice(5))).toEqual(['01-04', undefined, undefined, undefined, undefined, undefined, undefined])
+  })
+
+  it('has four levels', () => {
+    const pages = [1, 2, 3, 4, 5, 9].flatMap((n) => Array.from({ length: n }, (_v, i) => page(`${n}/${i}.md`, `2026-01-0${n}`)))
+    const level = new Map(activityWeeks(pages, '2026-01-10', 0, 2).flat().map((d) => [d?.date.slice(8), d?.level]))
+    expect(['01', '02', '03', '04', '05', '06', '09'].map((day) => level.get(day))).toEqual([1, 2, 3, 3, 4, 0, 4])
+  })
+})
