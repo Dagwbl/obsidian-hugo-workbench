@@ -1,0 +1,32 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        hugo: ['0.140.0', latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: peaceiris/actions-hugo@v3.3.0
+        with:
+          hugo-version: ${{ matrix.hugo }}
+          extended: true
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test

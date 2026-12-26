@@ -22,7 +22,8 @@ async function fake(script: string, args: string[] = []) {
   return { server, seen, pids }
 }
 
-describe('HugoServer', () => {
+// The stand-in for Hugo is a script with a #! line, which Windows cannot run. The integration tests use the real one.
+describe.skipIf(process.platform === 'win32')('HugoServer', () => {
   it('reads a URL split across chunks and passes the arguments', async () => {
     const { server, seen } = await fake(`
       if (process.argv.slice(2).join() !== 'server,-D,-F,--port,5') process.exit(3)

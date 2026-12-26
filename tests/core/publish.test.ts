@@ -21,6 +21,7 @@ it('tells images from the rest and finds the ones a page uses', () => {
   expect(isMedia('static/images/a.png', ['content'])).toBe(true)
   expect(isMedia('content/posts/x/a.png', ['content'])).toBe(true)
   expect(isMedia('layouts/a.html', ['content'])).toBe(false)
+  expect(isMedia('content/en/.obsidian/app.json', ['content/en'])).toBe(false)
   expect(mentions('![](/images/my%20cat.png)', 'static/images/my cat.png')).toBe(true)
   expect(mentions('![](/images/dog.png)', 'static/images/my cat.png')).toBe(false)
 })

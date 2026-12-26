@@ -1,5 +1,5 @@
 import type { HugoListRow, HugoSite, PageEntry, PageFilter, TranslationStatus } from '../types'
-import { getField, parseFrontMatter } from './frontmatter'
+import { asText, getField, parseFrontMatter } from './frontmatter'
 
 const cleanDir = (dir: string) => dir.replace(/\\/g, '/').replace(/^(\.?\/)+|\/+$/g, '').replace(/^\.$/, '')
 const isInside = (path: string, dir: string) => dir === '' || path.startsWith(`${dir}/`)
@@ -26,14 +26,14 @@ function locate(path: string, site: HugoSite): Location {
 function writtenDay(value: unknown): string | null {
   // TOML dates keep their offset in toISOString, so this is the written day for them too.
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10)
-  const [, year, month, day] = /^\s*(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/.exec(String(value ?? '')) ?? []
+  const [, year, month, day] = /^\s*(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/.exec(asText(value)) ?? []
   if (!year || !month || !day || +month < 1 || +month > 12 || +day < 1 || +day > 31) return null
   return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
 }
 
 function toTags(value: unknown): string[] {
   const list: unknown[] = Array.isArray(value) ? value : [value]
-  return list.map((t) => String(t ?? '').trim()).filter(Boolean)
+  return list.map((t) => asText(t).trim()).filter(Boolean)
 }
 
 export function buildPage(path: string, text: string, site: HugoSite, row?: HugoListRow): PageEntry {
@@ -42,9 +42,9 @@ export function buildPage(path: string, text: string, site: HugoSite, row?: Hugo
   const title = getField(data, 'title')
   return {
     path,
-    title: String(title ?? '').trim() || key.slice(key.lastIndexOf('/') + 1),
+    title: asText(title).trim() || key.slice(key.lastIndexOf('/') + 1),
     date: writtenDay(getField(data, 'date')),
-    draft: /^(true|t|1)$/i.test(String(getField(data, 'draft') ?? '')),
+    draft: /^(true|t|1)$/i.test(asText(getField(data, 'draft'))),
     tags: toTags(getField(data, 'tags')),
     folder: relative.slice(0, Math.max(0, relative.lastIndexOf('/'))),
     language,

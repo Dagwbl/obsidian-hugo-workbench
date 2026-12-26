@@ -93,6 +93,12 @@ export function getField(data: Record<string, unknown>, key: string): unknown {
   return found === undefined ? undefined : data[found]
 }
 
+/** A single value as text. Lists and groups of fields give "". */
+export function asText(value: unknown): string {
+  if (value instanceof Date) return value.toISOString()
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint' ? String(value) : ''
+}
+
 const RESERVED = /^(true|false|yes|no|on|off|y|n|null|nan|inf)$/i
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}([Tt ][\d:.]+ ?(Z|[+-]\d{2}:?\d{2})?)?$/
 

@@ -11,7 +11,6 @@
 - `src/types.ts` and the exported signatures in the stub files are the contract. Do not change them; report a problem instead.
 - No new dependencies. No semicolons, single quotes, 2 spaces. Comments only for non-obvious reasons.
 - Test first. `npx tsc --noEmit` and your own tests must pass.
-- Never write to `/Users/ben/Documents/Blog`. Read-only commands there are fine.
 
 ## Review Focus
 1. Front matter with comments, CRLF, BOM, quoted dates or a `---` in the body: edits stay surgical (Task 1).

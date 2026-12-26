@@ -124,3 +124,7 @@ describe('main sections', () => {
       .toEqual(['content/letter/b.md', 'content/posts/note/a.md'])
   })
 })
+
+it('shows the filename when the title is not a single value', () => {
+  expect(buildPage('content/a.md', '---\ntitle: [x, y]\nslug: {a: 1}\n---\n', site).title).toBe('a')
+})

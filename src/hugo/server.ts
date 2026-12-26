@@ -96,7 +96,7 @@ export class HugoServer {
       // Some failures, such as a binary for another architecture, are thrown rather than emitted.
       this.session = null
       this.update({ state: 'failed', url: null, error: (error as Error).message })
-      return Promise.reject(error)
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
     }
     session.child = child
     this.children.add(child)

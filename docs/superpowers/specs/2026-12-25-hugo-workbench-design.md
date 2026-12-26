@@ -20,10 +20,10 @@
 - Never overwrite an existing file. Without Hugo, the dashboard still works, minus URLs, and says why.
 
 ## Constraints
-Desktop only. Vault root is the Hugo site root. TypeScript, Obsidian DOM API, no UI framework. MIT with Front Matter's notice kept.
+Desktop only. TypeScript, Obsidian DOM API, no UI framework. MIT with Front Matter's notice kept.
 
 ## Our calls
-- TOML/JSON front matter is read-only in v1.
+- JSON front matter is read-only.
 - Translations by filename suffix (`x.zh.md`) and by per-language content dir. Unsuffixed files belong to the default language, as in Hugo.
 - Limits from Front Matter: title 60, description 160. CJK characters count as 2, as they take double width in search results.
 - Required fields default to title and date. Description is a warning.
@@ -31,6 +31,8 @@ Desktop only. Vault root is the Hugo site root. TypeScript, Obsidian DOM API, no
 ## Added after v1
 - **Main sections.** The dashboard opens on Hugo's `mainSections`, and only expects translations there (setting: Translated folders). Diaries and the like stay one filter away. The folder list stops at two levels.
 - **Publishing.** Shows all changes, test-builds, commits only what is ticked, merges new remote commits, pushes. Drafts and non-content files start unticked: a pushed draft is readable in a public repository. A conflicting merge is undone; the commit stays. No force push, no branch or remote setup.
+
+- **Any vault layout.** The site can be the vault, around it or inside it. Pages use vault paths everywhere; Hugo and Git get site paths, translated at the edges.
 
 ## Not yet
 Media library, tag cleanup, shortcode inserter. **Never:** AI features, other site generators.

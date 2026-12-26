@@ -5,12 +5,18 @@ import { describe, expect, it } from 'vitest'
 import { buildsUrl, Git, NotPushedError, parseStatus } from '../../src/publish/git'
 import { tempDir, write } from '../hugo/helpers'
 
+// Windows does not allow quotes or stars in filenames.
+const WINDOWS = process.platform === 'win32'
+const ODD = WINDOWS ? 'content/新 文章 [1].md' : 'content/新 "文章" [1].md'
+const GLOB = WINDOWS ? 'content/[x].md' : 'content/[x]*.md'
+
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
 
 function identify(dir: string) {
   git(dir, 'config', 'user.name', 'T')
   git(dir, 'config', 'user.email', 't@example.invalid')
   git(dir, 'config', 'commit.gpgsign', 'false')
+  git(dir, 'config', 'core.autocrlf', 'false')
 }
 
 /** A bare remote with one commit, and a clone of it. */
@@ -18,7 +24,7 @@ async function setup(prefix = '') {
   const root = await tempDir()
   const remote = join(root, 'remote.git'), clone = (name: string) => join(root, name)
   git(root, 'init', '-q', '--bare', '-b', 'main', remote)
-  const make = (name: string) => { git(root, 'clone', '-q', remote, name); identify(clone(name)); return clone(name) }
+  const make = (name: string) => { git(root, 'clone', '-q', '-c', 'core.autocrlf=false', remote, name); identify(clone(name)); return clone(name) }
   const dir = make('work')
   git(dir, 'checkout', '-q', '-B', 'main')
   const site = join(dir, prefix)
@@ -43,11 +49,11 @@ describe('status', () => {
     const { site, dir } = await setup()
     await write(join(site, 'content/a.md'), 'edited')
     await rm(join(site, 'content/b.md'))
-    await write(join(site, 'content/新 "文章" [1].md'), 'x')
+    await write(join(site, ODD), 'x')
     const status = await (await Git.open(site)).status()
     expect(status).toMatchObject({ branch: 'main', upstream: 'origin/main', unpushed: [], buildsUrl: null })
     expect(Object.fromEntries(status.changes.map((c) => [c.path, c.kind]))).toEqual({
-      'content/a.md': 'changed', 'content/b.md': 'deleted', 'content/新 "文章" [1].md': 'new',
+      'content/a.md': 'changed', 'content/b.md': 'deleted', [ODD]: 'new',
     })
     git(dir, 'commit', '-qam', 'earlier')
     expect((await (await Git.open(site)).status()).unpushed).toEqual(['earlier'])
@@ -76,14 +82,14 @@ describe('publish', () => {
   it('commits and pushes only the chosen files, leaving other staged work staged', async () => {
     const { dir, remote } = await setup()
     await write(join(dir, 'content/a.md'), 'edited')
-    await write(join(dir, 'content/[x]*.md'), 'new')
+    await write(join(dir, GLOB), 'new')
     await write(join(dir, 'content/x.md'), 'must stay out')
     await write(join(dir, 'data.json'), 'staged')
     await rm(join(dir, 'content/b.md'))
     git(dir, 'add', 'data.json')
     const steps: string[] = []
-    await (await Git.open(dir)).publish(['content/a.md', 'content/[x]*.md', 'content/b.md'], '发布: "x"\n\n-m', (s) => steps.push(s))
-    expect(filesIn(remote, 'main')).toEqual(['content/[x]*.md', 'content/a.md', 'content/b.md'])
+    await (await Git.open(dir)).publish(['content/a.md', GLOB, 'content/b.md'], '发布: "x"\n\n-m', (s) => steps.push(s))
+    expect(filesIn(remote, 'main')).toEqual([GLOB, 'content/a.md', 'content/b.md'])
     expect(git(remote, 'log', '-1', '--format=%s', 'main')).toBe('发布: "x"')
     expect(git(dir, 'status', '--porcelain')).toBe('M  data.json\n?? content/x.md')
     expect(steps).toEqual(['commit', 'sync', 'push'])

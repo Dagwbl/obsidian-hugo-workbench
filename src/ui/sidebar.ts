@@ -1,7 +1,7 @@
 import { debounce, ItemView, Notice, setIcon, ToggleComponent } from 'obsidian'
 import type { WorkspaceLeaf } from 'obsidian'
 import { checkPage, slugify } from '../core/checks'
-import { getField, parseFrontMatter } from '../core/frontmatter'
+import { asText, getField, parseFrontMatter } from '../core/frontmatter'
 import type HugoWorkbenchPlugin from '../main'
 import type { CheckResult, PageEntry, ParsedFrontMatter } from '../types'
 import { editValue } from './actions'
@@ -135,7 +135,7 @@ export class SidebarView extends ItemView {
 
   private renderSlug(page: PageEntry, fm: ParsedFrontMatter, locked: boolean) {
     const section = this.section('Slug')
-    const saved = String(getField(fm.data, 'slug') ?? '').trim()
+    const saved = asText(getField(fm.data, 'slug')).trim()
     const row = section.createDiv({ cls: 'hwb-field' })
     const input = row.createEl('input', {
       type: 'text', value: saved, placeholder: 'Not set',

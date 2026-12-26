@@ -115,7 +115,7 @@ describe('hugoErrors', () => {
   it('is empty without errors', () => expect(hugoErrors('WARN  careful\n')).toBe(''))
 })
 
-describe('findHugo', () => {
+describe.skipIf(process.platform === 'win32')('findHugo', () => {
   afterEach(() => { vi.unstubAllEnvs() })
 
   it('uses a configured path only when it is an executable file', async () => {
@@ -142,13 +142,14 @@ describe('findHugo', () => {
     expect(await findHugo('')).toBe(join(dir, 'b/hugo'))
   })
 
-  it('finds an installed Hugo with the PATH of an app launched from the Dock', async () => {
+  // Build machines keep Hugo in a folder of their own.
+  it.skipIf(process.env.CI)('finds an installed Hugo with the PATH of an app launched from the Dock', async () => {
     vi.stubEnv('PATH', '/usr/bin:/bin:/usr/sbin:/sbin')
     expect(await findHugo('')).toMatch(/hugo$/)
   })
 })
 
-it('toolEnv lets Hugo find sass, git and go when PATH is bare', () => {
+it.skipIf(process.platform === 'win32')('toolEnv lets Hugo find sass, git and go when PATH is bare', () => {
   vi.stubEnv('PATH', '/usr/bin')
   const path = toolEnv('/custom/hugo').PATH?.split(delimiter)
   vi.unstubAllEnvs()

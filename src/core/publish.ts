@@ -2,9 +2,9 @@ import type { PageEntry } from '../types'
 
 export interface PublishPage { path: string; kind: 'new' | 'changed' | 'deleted'; title: string; draft: boolean }
 
-/** Files under static/ or beside pages, as opposed to templates, settings and the rest. */
+/** Files under static/ or beside pages, as opposed to templates, settings and hidden files such as .obsidian. */
 export function isMedia(path: string, contentDirs: string[]): boolean {
-  return ['static', ...contentDirs].some((dir) => path.startsWith(`${dir}/`))
+  return !/(^|\/)\./.test(path) && ['static', ...contentDirs].some((dir) => path.startsWith(`${dir}/`))
 }
 
 /** Whether a page's text names this file, plainly or percent-encoded. */
