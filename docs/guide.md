@@ -14,7 +14,12 @@ If there are several sites, or yours is somewhere else, set **Site folder** at t
 
 ## Home page and post types
 
-The home page shows drafts and recent posts from your `mainSections`. The activity chart and the counts cover every folder. A post and its translations count as one. Click a day to see its posts.
+The home page lists your posts, starting with those from your `mainSections`. Pick another collection on the left, or a status above the list.
+
+- **Activity** covers every folder. A post and its translations count as one. Click a day to list its posts, and again to see all of them.
+- **Tags** at the bottom left are those of the collection you are in. Click one to see only its posts. Click more to narrow the list to posts that have all of them. Tags that would leave nothing are faded.
+
+Where there is no room for the left column, such as on a phone, the collections are in a menu and the tags are under **Filters**.
 
 A **post type** is a kind of post you write often. Add one under **Settings → Hugo Workbench → Post types**:
 
@@ -83,7 +88,7 @@ An empty `folderPath` is the folder of the note. `includeTypes` can also have `c
 
 ## Phones and tablets
 
-There is no Hugo or Git on a phone or tablet, so the preview, publishing, moving posts and page addresses are left out. The rest works, including the checks of your text, the home page, the dashboard, post types and folder notes.
+There is no Hugo or Git on a phone or tablet, so the preview, publishing, moving posts and page addresses are left out. The rest works, including the checks of your text, the home page, post types and folder notes.
 
 - The languages and folders of your site come from your computer, if you sync the plugin's settings. Otherwise they are read from the Hugo config file, if it is in the vault. Settings from a theme are not known then.
 - New posts use your archetype if it is in the vault and only uses the date, the filename and a title made from it. Otherwise they start with a title, a date and `draft: true`.
@@ -126,7 +131,7 @@ The top of the page shows whether your site and Hugo were found. If they were no
 
 | Setting | Default | Notes |
 |---|---|---|
-| Open home at startup | Off | Shows the home page when the vault opens. |
+| Open home at startup | Off | Shows your posts when the vault opens. |
 | Folder notes | Off | See [above](#folder-notes). The other settings show up once you turn on **Open folder notes**. |
 | Post types | None | See [above](#home-page-and-post-types). Drag them into the order you want. |
 
@@ -138,7 +143,7 @@ These work without being set, so they have no field. You can change them in the 
 |---|---|---|
 | `requiredFields` | `["title", "date"]` | A page without one of these gets a problem in the post details. |
 | `titleMax`, `descriptionMax` | `60`, `160` | Where search results cut off a title or description. Chinese, Japanese and Korean characters count as two. |
-| `translatedFolders` | `[]` | Where the dashboard points out missing translations. Empty means your `mainSections`, and `["*"]` means everywhere. |
+| `translatedFolders` | `[]` | Where the home page points out missing translations. Empty means your `mainSections`, and `["*"]` means everywhere. |
 | `ignoredChecks` | `[]` | Checks of your text to skip. The post details fill this in for you: see [above](#what-looks-different-on-your-site). |
 | `serverArgs` | `--renderToMemory --disableFastRender` | Added to `hugo server -D -F`. Without `--renderToMemory`, drafts are written to the folder your site is published from. |
 | `hideFolderNotes` | `true` | Leaves a note out of the file explorer when its folder opens it. |

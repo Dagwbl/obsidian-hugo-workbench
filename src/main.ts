@@ -1,16 +1,15 @@
 import { Plugin, requireApiVersion, WorkspaceTabs } from 'obsidian'
 import type { WorkspaceLeaf } from 'obsidian'
 import { findHugo } from './hugo/cli'
-import type { PageEntry, PageFilter } from './types'
+import type { PageEntry } from './types'
 import { FixContentModal } from './ui/content'
-import { DASHBOARD_VIEW, DashboardView } from './ui/dashboard'
 import { loadNode, ON_COMPUTER } from './node'
 import { FolderNotes } from './ui/folder-notes'
 import { giveFolder, MovePostModal } from './ui/move'
 import { NewCollectionModal } from './ui/new-collection'
 import { NewPostModal } from './ui/new-post'
 import { AddEntryModal, startPost } from './ui/post-type'
-import { HOME_VIEW, HomeView } from './ui/home'
+import { HOME_VIEW, HomeView, OLD_DASHBOARD_VIEW } from './ui/home'
 import { NEW_OVERVIEW } from './ui/overview'
 import { PREVIEW_VIEW, PreviewView } from './ui/preview'
 import { PublishModal } from './ui/publish'
@@ -51,15 +50,12 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.registerDomEvent(window, 'beforeunload', () => this.server.kill())
 
     this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, this))
-    this.registerView(DASHBOARD_VIEW, (leaf) => new DashboardView(leaf, this))
     this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, this))
     this.settingTab = new WorkbenchSettingTab(this)
     this.addSettingTab(this.settingTab)
 
     this.addRibbonIcon('house', 'Open Hugo home', () => void this.openHome())
-    this.addRibbonIcon('newspaper', 'Open Hugo dashboard', () => void this.openDashboard())
     this.addCommand({ id: 'open-home', name: 'Open home', callback: () => void this.openHome() })
-    this.addCommand({ id: 'open-dashboard', name: 'Open dashboard', callback: () => void this.openDashboard() })
     this.addCommand({ id: 'open-post-details', name: 'Open post details', callback: () => void this.openSidebar() })
     this.addCommand({ id: 'new-post', name: 'New post', callback: () => new NewPostModal(this).open() })
     this.addCommand({ id: 'new-collection', name: 'New collection', callback: () => new NewCollectionModal(this).open() })
@@ -97,7 +93,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
       this.store.start()
       this.folderNotes.start()
       void this.addSidebar()
-      if (this.settings.homeAtStartup) void this.openHome()
+      void this.replaceDashboard().then(() => { if (this.settings.homeAtStartup) return this.openHome() })
     })
   }
 
@@ -184,24 +180,24 @@ export default class HugoWorkbenchPlugin extends Plugin {
     setting.openTabById(this.manifest.id)
   }
 
-  openHome() { return this.openTab(HOME_VIEW) }
-
-  /** With a filter, shows only that. */
-  async openDashboard(filter?: Partial<PageFilter>) {
-    const leaf = await this.openTab(DASHBOARD_VIEW)
-    if (filter && leaf.view instanceof DashboardView) leaf.view.show(filter)
-  }
-
-  private async openTab(type: string) {
+  async openHome() {
     const { workspace } = this.app
-    let leaf = workspace.getLeavesOfType(type)[0]
+    let leaf = workspace.getLeavesOfType(HOME_VIEW)[0]
     if (!leaf) {
       leaf = workspace.getLeaf('tab')
-      await leaf.setViewState({ type, active: true })
+      await leaf.setViewState({ type: HOME_VIEW, active: true })
     }
     workspace.setActiveLeaf(leaf, { focus: true })
     await workspace.revealLeaf(leaf)
-    return leaf
+  }
+
+  /** Until 0.4 the dashboard was a page of its own. Where one was open, the page that took its place is. */
+  private async replaceDashboard() {
+    const { workspace } = this.app
+    for (const leaf of workspace.getLeavesOfType(OLD_DASHBOARD_VIEW)) {
+      if (workspace.getLeavesOfType(HOME_VIEW).length) leaf.detach()
+      else await leaf.setViewState({ type: HOME_VIEW })
+    }
   }
 
   /** Puts the icon of the post details in the right sidebar, once on each device. After that, closing it means that it is not wanted. */

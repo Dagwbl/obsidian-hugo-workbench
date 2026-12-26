@@ -8,10 +8,12 @@ import { iconButton, keepFocus } from './util'
 /** The site's folders as a tree beside the list of pages. */
 export class CollectionList {
   private readonly listEl: HTMLElement
+  /** For what else belongs in this column. */
+  readonly navEl: HTMLElement
   private signature = ''
 
   constructor(parent: HTMLElement, private readonly plugin: HugoWorkbenchPlugin, private readonly select: (folder: string) => void) {
-    const nav = parent.createEl('nav', { cls: 'hwb-collections', attr: { 'aria-label': 'Collections' } })
+    const nav = this.navEl = parent.createEl('nav', { cls: 'hwb-collections', attr: { 'aria-label': 'Collections' } })
     const head = nav.createDiv({ cls: 'hwb-collections-head' })
     head.createSpan({ text: 'Collections' })
     iconButton(head, 'folder-plus', 'New collection', () => new NewCollectionModal(plugin).open())

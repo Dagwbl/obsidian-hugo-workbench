@@ -27,7 +27,7 @@
 
 </div>
 
-![The dashboard: collections on the left, the posts of one collection on the right](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/dashboard.png)
+![The home page: collections and tags on the left, a year of activity and the list of posts on the right](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/home.png)
 
 > [!NOTE]
 > **You need Hugo 0.140 or later and Obsidian 1.7.2 or later.** Phones and tablets have no Hugo or Git, so there you can write and organize, but not preview, move posts or publish. Publishing also needs Git, with a branch that is connected to a remote and pushes without asking for a password.
@@ -42,13 +42,13 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 
 | Feature | Description |
 | --- | --- |
-| **Home page** | Start from your drafts, recent posts and a year of activity. It can open by itself when Obsidian starts. |
+| **Home page** | Start a post, preview or publish the site, and see every post in one list, under a year of activity. It can open by itself when Obsidian starts. |
+| **Filters** | Narrow the list by text, status (draft, scheduled, published, expired), tags, day, language or missing translation. |
 | **Post types** | Give your diary, notes or recipes their own button and command, with their own folder, filename and archetype. |
 | **Quick entries** | Add a timed line to today's diary without looking for the file. It is created if it does not exist. |
-| **Dashboard** | See every post in one list. Filter by text, status (draft, scheduled, published, expired), tag, language, date or missing translation. |
 | **Collections** | Browse your folders by the titles and order in their `_index.md` files, and create the ones that are missing. |
 | **Folder notes** | Click a folder to open its note: `index.md` or `_index.md` in your site, or a name you choose. With templates and overviews. Off until you turn it on. |
-| **Phone and tablet** | Write posts and diary entries, browse the dashboard, and use folder notes, without Hugo or Git. |
+| **Phone and tablet** | Write posts and diary entries, browse your posts, and use folder notes, without Hugo or Git. |
 | **Move with redirects** | Move a post to another collection. Its translations and images go along, and the old address keeps working. |
 | **Folder for a post** | Turn a post into a folder that holds its images too. Its address stays the same. |
 | **Translations** | One button per language opens a translation, or creates it as a draft. |
@@ -59,8 +59,6 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 | **Publish** | Choose which changes go live. The site is test-built, committed and pushed; your host does the rest. |
 
 ![A post, its preview and its details side by side](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/preview.png)
-
-![The home page: buttons for new posts, drafts, recent posts and activity](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/home.png)
 
 ## Install
 
@@ -75,7 +73,7 @@ To install it by hand instead:
 ## Quick start
 
 1. Open a vault that is your Hugo site, sits inside it (such as its `content` folder), or contains it. The plugin finds the site by itself.
-2. Click the house icon in the ribbon for the **home page**, or the newspaper icon for the **dashboard**.
+2. Click the house icon in the ribbon for the **home page**, which lists your posts.
 3. Open a post and click the **Hugo post** icon in the right sidebar for its details. If you closed that panel, bring it back with the command **Hugo Workbench: Open post details**. The command **Hugo Workbench: Open preview** shows the post on your site.
 4. When it looks right, choose **Publish…**, tick what should go live, and confirm.
 
