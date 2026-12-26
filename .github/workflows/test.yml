@@ -22,10 +22,15 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: peaceiris/actions-hugo@v3.3.0
+      # The newest Hugo for macOS comes as an installer, which the action below cannot use.
+      - if: runner.os == 'macOS' && matrix.hugo == 'latest'
+        run: brew install hugo
+      - if: runner.os != 'macOS' || matrix.hugo != 'latest'
+        uses: peaceiris/actions-hugo@v3.3.0
         with:
           hugo-version: ${{ matrix.hugo }}
           extended: true
+      - run: hugo version
       - run: npm ci
       - run: npm run lint
       - run: npm run build
