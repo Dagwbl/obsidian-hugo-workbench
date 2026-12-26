@@ -16,7 +16,9 @@
 <p>
   <a href="https://github.com/Dagwbl/obsidian-hugo-workbench/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Dagwbl/obsidian-hugo-workbench?color=8b6cef"></a>
   <a href="https://github.com/Dagwbl/obsidian-hugo-workbench/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/Dagwbl/obsidian-hugo-workbench/actions/workflows/test.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/Dagwbl/obsidian-hugo-workbench"></a>
+  <a href="https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <a href="https://obsidian.md/download"><img alt="Requires Obsidian 1.7.2 or later" src="https://img.shields.io/badge/Obsidian-1.7.2%2B-8b6cef?logo=obsidian&logoColor=white"></a>
+  <a href="https://gohugo.io/installation/"><img alt="Requires Hugo 0.140 or later" src="https://img.shields.io/badge/Hugo-0.140%2B-ff4088?logo=hugo&logoColor=white"></a>
 </p>
 
 <p>
