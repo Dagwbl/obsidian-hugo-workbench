@@ -47,11 +47,11 @@ function folderNameFor(note: string, rules: NoteRules): string | null {
   return note.slice(before.length, note.length - after.length) || null
 }
 
+/** A pattern in which "*" is any text, as the source of a regular expression. */
+export const wildcard = (pattern: string) => pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')
+
 export function isExcluded(folder: string, rules: NoteRules): boolean {
-  return rules.excluded.some((pattern) => {
-    const text = pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')
-    return new RegExp(`^${text}(/|$)`).test(folder)
-  })
+  return rules.excluded.some((pattern) => new RegExp(`^${wildcard(pattern)}(/|$)`).test(folder))
 }
 
 /**

@@ -86,6 +86,22 @@ sortByAsc: true
 
 An empty `folderPath` is the folder of the note. `includeTypes` can also have `canvas`, `base`, `pdf`, `image`, `audio`, `video`, `other` or `all`; `sortBy` can be `created` or `modified`. `title` with `showTitle: true`, `showEmptyFolders` and `showFolderNotes` work as well. Blocks made by the Folder notes plugin keep working, always as a list. Overviews are for Obsidian only: on your site, the block shows as text.
 
+## Hidden files
+
+A site has many folders you never write in. Turn on **Hide Hugo's own files** under **Settings → Hugo Workbench → Hidden files** to leave them out of Obsidian's file explorer: `archetypes`, `assets`, `config`, `data`, `i18n`, `layouts`, `node_modules`, `resources`, `themes`, the folder your site is built to, and files such as `hugo.toml`. Your content and `static` stay.
+
+To hide anything else, right-click it and choose **Hide in file explorer**. This also works with several files selected. You can edit the list under **Also hide**:
+
+| Example | Hides |
+|---|---|
+| `Notes/Archive` | That file or folder, with everything in it. Paths start at the top of the vault and include the ending of a file, as in `Notes/Old.md`. |
+| `*.pdf` | Every PDF. `*` is any text. |
+| `!layouts` | Nothing: `!` keeps something visible that another rule hides. The last rule that fits counts. |
+
+The command **Show or hide hidden files** shows them faded, until you use it again or restart Obsidian. Right-click one then and choose **Stop hiding** to keep it visible. The list follows a file or folder that you rename or move.
+
+Hidden files are only left out of the file explorer. Links, search and Hugo still find them.
+
 ## Phones and tablets
 
 There is no Hugo or Git on a phone or tablet, so the preview, publishing, moving posts and page addresses are left out. The rest works, including the checks of your text, the home page, post types and folder notes.
@@ -133,6 +149,7 @@ The top of the page shows whether your site and Hugo were found. If they were no
 |---|---|---|
 | Open home at startup | Off | Shows your posts when the vault opens. |
 | Folder notes | Off | See [above](#folder-notes). The other settings show up once you turn on **Open folder notes**. |
+| Hidden files | Off | See [above](#hidden-files). |
 | Post types | None | See [above](#home-page-and-post-types). Drag them into the order you want. |
 
 ### Rarely needed

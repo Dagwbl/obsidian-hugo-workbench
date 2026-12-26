@@ -194,6 +194,7 @@ interface RawMount {
 interface RawConfig {
   baseurl?: string
   contentdir?: string
+  publishdir?: string
   defaultcontentlanguage?: string
   mainsections?: string[] | null
   buildfuture?: boolean
@@ -242,6 +243,7 @@ async function findHooks(siteRoot: string, { module, themesdir }: RawConfig): Pr
 export function parseHugoConfig(json: string): HugoSite {
   const raw = readConfig(json)
   const contentDir = cleanDir(raw.contentdir || 'content')
+  const publishDir = cleanDir(raw.publishdir || 'public')
   const defaultLanguage = raw.defaultcontentlanguage || 'en'
   const link = raw.markup?.goldmark?.renderhooks?.link
 
@@ -271,6 +273,7 @@ export function parseHugoConfig(json: string): HugoSite {
     contentDir: languages.find((l) => l.key === defaultLanguage)?.contentDir ?? contentDir,
     defaultLanguage, languages,
     ...(raw.mainsections?.length ? { mainSections: raw.mainsections } : {}),
+    ...(publishDir !== 'public' ? { publishDir } : {}),
     ...(raw.buildfuture ? { buildFuture: true } : {}),
     ...(raw.buildexpired ? { buildExpired: true } : {}),
     renders: {

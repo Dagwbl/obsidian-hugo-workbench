@@ -48,6 +48,7 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 | **Quick entries** | Add a timed line to today's diary without looking for the file. It is created if it does not exist. |
 | **Collections** | Browse your folders by the titles and order in their `_index.md` files, and create the ones that are missing. |
 | **Folder notes** | Click a folder to open its note: `index.md` or `_index.md` in your site, or a name you choose. With templates and overviews. Off until you turn it on. |
+| **Hidden files** | Leave themes, layouts, config and other files you do not write in out of the file explorer. Off until you turn it on. |
 | **Phone and tablet** | Write posts and diary entries, browse your posts, and use folder notes, without Hugo or Git. |
 | **Move with redirects** | Move a post to another collection. Its translations and images go along, and the old address keeps working. |
 | **Folder for a post** | Turn a post into a folder that holds its images too. Its address stays the same. |

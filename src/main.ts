@@ -5,6 +5,7 @@ import type { PageEntry } from './types'
 import { FixContentModal } from './ui/content'
 import { loadNode, ON_COMPUTER } from './node'
 import { FolderNotes } from './ui/folder-notes'
+import { HiddenFiles } from './ui/hidden-files'
 import { giveFolder, MovePostModal } from './ui/move'
 import { NewCollectionModal } from './ui/new-collection'
 import { NewPostModal } from './ui/new-post'
@@ -34,6 +35,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
   store!: PageStore
   server!: ServerHost
   folderNotes!: FolderNotes
+  hiddenFiles!: HiddenFiles
   /** One publish at a time, even when its window is closed. */
   publishing = false
   private settingTab!: WorkbenchSettingTab
@@ -44,6 +46,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.store = this.addChild(new PageStore(this))
     this.server = new ServerHost(this)
     this.folderNotes = this.addChild(new FolderNotes(this))
+    this.hiddenFiles = this.addChild(new HiddenFiles(this))
     this.register(() => this.server.close())
     this.registerEvent(this.app.workspace.on('quit', () => this.server.kill()))
     // Obsidian does not promise the quit event, for example when the window reloads.
@@ -88,10 +91,20 @@ export default class HugoWorkbenchPlugin extends Plugin {
       },
     })
 
+    this.addCommand({
+      id: 'toggle-hidden-files', name: 'Show or hide hidden files',
+      checkCallback: (checking) => {
+        const { active } = this.hiddenFiles
+        if (active && !checking) this.hiddenFiles.toggle()
+        return active
+      },
+    })
+
     this.registerPostTypes()
     this.app.workspace.onLayoutReady(() => {
       this.store.start()
       this.folderNotes.start()
+      this.hiddenFiles.start()
       void this.addSidebar()
       void this.replaceDashboard().then(() => { if (this.settings.homeAtStartup) return this.openHome() })
     })
@@ -133,6 +146,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.registerPostTypes()
     this.settingTab.refresh()
     this.folderNotes.settingsChanged()
+    this.hiddenFiles.refresh()
     await this.store.reload()
   }
 
