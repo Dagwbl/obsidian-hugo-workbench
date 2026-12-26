@@ -76,7 +76,7 @@ To install it by hand instead:
 
 1. Open a vault that is your Hugo site, sits inside it (such as its `content` folder), or contains it. The plugin finds the site by itself.
 2. Click the house icon in the ribbon for the **home page**, or the newspaper icon for the **dashboard**.
-3. Open a post, then run **Hugo Workbench: Open post details** and **Hugo Workbench: Open preview** from the command palette.
+3. Open a post and click the **Hugo post** icon in the right sidebar for its details. If you closed that panel, bring it back with the command **Hugo Workbench: Open post details**. The command **Hugo Workbench: Open preview** shows the post on your site.
 4. When it looks right, choose **Publish…**, tick what should go live, and confirm.
 
 Site not found, or something unusual about your setup? See the [guide](https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/docs/guide.md).

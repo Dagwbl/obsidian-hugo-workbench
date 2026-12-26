@@ -1,4 +1,5 @@
-import { Plugin, requireApiVersion } from 'obsidian'
+import { Plugin, requireApiVersion, WorkspaceTabs } from 'obsidian'
+import type { WorkspaceLeaf } from 'obsidian'
 import { findHugo } from './hugo/cli'
 import type { PageEntry, PageFilter } from './types'
 import { FixContentModal } from './ui/content'
@@ -21,6 +22,13 @@ import { PageStore } from './ui/store'
 
 /** Kept on this computer: the same vault may be synced to one where Hugo is elsewhere. */
 const HUGO_PATH_KEY = 'hugo-workbench-hugo-path'
+const PANEL_KEY = 'hugo-workbench-panel-added'
+
+/** Not in Obsidian's public API, so either may be missing. */
+interface WithTabIndex {
+  currentTab?: number
+  selectTabIndex?(index: number): void
+}
 
 export default class HugoWorkbenchPlugin extends Plugin {
   declare settings: WorkbenchSettings
@@ -88,6 +96,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => {
       this.store.start()
       this.folderNotes.start()
+      void this.addSidebar()
       if (this.settings.homeAtStartup) void this.openHome()
     })
   }
@@ -193,6 +202,33 @@ export default class HugoWorkbenchPlugin extends Plugin {
     workspace.setActiveLeaf(leaf, { focus: true })
     await workspace.revealLeaf(leaf)
     return leaf
+  }
+
+  /** Puts the icon of the post details in the right sidebar, once on each device. After that, closing it means that it is not wanted. */
+  private async addSidebar() {
+    if (requireApiVersion('1.8.7') ? this.app.loadLocalStorage(PANEL_KEY) : this.settings.panelAdded) return
+    const { workspace } = this.app
+    if (!workspace.getLeavesOfType(SIDEBAR_VIEW).length) {
+      const others: WorkspaceLeaf[] = []
+      workspace.iterateAllLeaves((leaf) => { if (leaf.getRoot() === workspace.rightSplit) others.push(leaf) })
+      const tabs = others[0]?.parent
+      if (tabs instanceof WorkspaceTabs) {
+        // In front, because Obsidian cuts off the icons at the end when there are many.
+        const group: WorkspaceTabs & WithTabIndex = tabs
+        const shown = group.currentTab
+        await workspace.createLeafInParent(tabs, 0).setViewState({ type: SIDEBAR_VIEW, active: false })
+        // What was shown stays in view.
+        if (shown !== undefined) group.selectTabIndex?.(shown + 1)
+      } else await workspace.ensureSideLeaf(SIDEBAR_VIEW, 'right', { active: false, reveal: false })
+      // Next to an empty tab, newer versions of Obsidian make it the active one all the same.
+      const main = workspace.getActiveViewOfType(SidebarView) && workspace.getMostRecentLeaf(workspace.rootSplit)
+      if (main) workspace.setActiveLeaf(main)
+    }
+    if (requireApiVersion('1.8.7')) this.app.saveLocalStorage(PANEL_KEY, true)
+    else {
+      this.settings.panelAdded = true
+      await this.saveSettings()
+    }
   }
 
   private async openSidebar() {

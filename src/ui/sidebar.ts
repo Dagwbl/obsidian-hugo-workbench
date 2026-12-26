@@ -40,7 +40,10 @@ export class SidebarView extends ItemView {
 
   async onOpen() {
     this.contentEl.addClass('hwb-sidebar')
-    this.registerEvent(this.app.workspace.on('file-open', () => this.refresh()))
+    const { workspace } = this.app
+    this.registerEvent(workspace.on('file-open', () => this.refresh()))
+    // A note that opens while this panel has the focus is not always reported as opened.
+    this.registerEvent(workspace.on('layout-change', () => { if ((workspace.getActiveFile()?.path ?? null) !== this.shownPath) this.refresh() }))
     this.register(this.plugin.store.onChange(this.refresh))
     // The store only reports a change that shows up in lists. The checks also read the text.
     this.registerEvent(this.app.vault.on('modify', (file) => { if (file.path === this.shownPath) this.refresh() }))
