@@ -16,6 +16,8 @@ export interface WorkbenchSettings {
   descriptionMax: number
   followActive: boolean
   filter: PageFilter
+  /** Folders shown open in the collection list. Null until one is opened or closed: the main sections. */
+  openCollections: string[] | null
   /** Last settings read from Hugo, so languages are still known when Hugo is not available. */
   lastSite: HugoSite | null
 }
@@ -35,6 +37,7 @@ const DEFAULTS: WorkbenchSettings = {
   descriptionMax: 160,
   followActive: true,
   filter: EMPTY_FILTER,
+  openCollections: null,
   lastSite: null,
 }
 

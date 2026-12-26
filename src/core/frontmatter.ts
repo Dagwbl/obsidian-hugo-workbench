@@ -1,5 +1,5 @@
 import { parse as parseToml } from 'smol-toml'
-import { isCollection, isMap, isScalar, parseDocument, Scalar } from 'yaml'
+import { isCollection, isMap, isScalar, isSeq, parseDocument, Scalar } from 'yaml'
 import type { Document, Pair, YAMLMap } from 'yaml'
 import type { FrontMatterFormat, ParsedFrontMatter } from '../types'
 import { topLevelEntries } from './toml'
@@ -189,6 +189,68 @@ export function setFrontMatterValue(text: string, key: string, value: string | b
   }
 }
 
+/** Replaces a top-level list of texts, or adds one. Keeps YAML's one-item-per-line style; comments inside the list are lost. */
+export function setFrontMatterList(text: string, key: string, values: string[]): string {
+  const block = findBlock(text)
+  const { format, start, end, eol } = block
+  const flow = `[${values.map(quote).join(', ')}]`
+  if (format === 'none') return `---${eol}${key}: ${flow}${eol}---${eol}${text}`
+  if (format === 'json') throw new Error('Cannot edit JSON front matter')
+  if (block.error) throw new Error(block.error)
+  const source = text.slice(start, end)
+  const edit = format === 'toml' ? listInToml : listInYaml
+  try {
+    return text.slice(0, start) + edit(source, key, values, flow, eol) + text.slice(end)
+  } catch (e) {
+    throw new Error(`Cannot change "${key}": ${messageOf(e)}`)
+  }
+}
+
+function listInToml(source: string, key: string, values: string[], flow: string, eol: string): string {
+  const data = parseToml(source)
+  const name = findKey(Object.keys(data), key) ?? key
+  const entries = topLevelEntries(source)
+  const entry = entries.find((e) => e.key === name)
+  if (!entry && name in data) throw new Error('it holds a group of fields')
+  const at = entries.at(-1)?.lineEnd ?? 0
+  const before = source.slice(0, at)
+  const edited = entry
+    ? source.slice(0, entry.valueStart) + flow + source.slice(entry.valueEnd)
+    : `${before}${before && !before.endsWith('\n') ? eol : ''}${key} = ${flow}${eol}${source.slice(at)}`
+  assertOnlyChanged(data, parseToml(edited), name, values)
+  return edited
+}
+
+function listInYaml(source: string, key: string, values: string[], flow: string, eol: string): string {
+  const { doc, data } = parseYaml(source)
+  const map = isMap(doc.contents) ? doc.contents : null
+  if (map?.flow) throw new Error('the front matter is written inside { }')
+  const pairs = (map?.items ?? []).filter((p) => isScalar(p.key))
+  const name = findKey(pairs.map((p) => String((p.key as Scalar).value)), key) ?? key
+  const pair = pairs.find((p) => String((p.key as Scalar).value) === name)
+  let edited: string
+  if (!pair) {
+    const indent = map?.srcToken?.type === 'block-map' ? map.srcToken.indent : 0
+    edited = `${source}${' '.repeat(indent)}${key}: ${flow}${eol}`
+  } else {
+    const node = pair.value
+    if (node !== null && !isScalar(node) && !isSeq(node)) throw new Error('it holds a group of fields')
+    const [from, to] = node?.range ?? [0, 0]
+    if (!node || from === to) {
+      const colon = pair.srcToken?.sep?.find((t) => t.type === 'map-value-ind')
+      if (!colon) throw new Error('it has no value to fill in')
+      edited = `${source.slice(0, colon.offset + 1)} ${flow}${source.slice(colon.offset + 1)}`
+    } else {
+      const old = source.slice(from, to).trimEnd()
+      const indent = ' '.repeat(from - (source.lastIndexOf('\n', from - 1) + 1))
+      const blockStyle = isSeq(node) && !node.flow && values.length > 0
+      edited = source.slice(0, from) + (blockStyle ? values.map((v) => `- ${quote(v)}`).join(eol + indent) : flow) + source.slice(from + old.length)
+    }
+  }
+  assertOnlyChanged(data, parseYaml(edited).data, name, values)
+  return edited
+}
+
 function editToml(source: string, data: Record<string, unknown>, key: string, value: string | boolean, eol: string) {
   const name = findKey(Object.keys(data), key) ?? key
   const entries = topLevelEntries(source)
@@ -212,7 +274,7 @@ function editToml(source: string, data: Record<string, unknown>, key: string, va
 function assertOnlyChanged(before: Record<string, unknown>, after: Record<string, unknown>, name: string, value: unknown) {
   const { [name]: _old, ...rest } = before
   const { [name]: now, ...restNow } = after
-  if (now !== value || JSON.stringify(rest) !== JSON.stringify(restNow)) throw new Error('the edit would affect other fields')
+  if (JSON.stringify(now) !== JSON.stringify(value) || JSON.stringify(rest) !== JSON.stringify(restNow)) throw new Error('the edit would affect other fields')
 }
 
 /** Text for a new translation: source front matter verbatim with draft true, empty body. */

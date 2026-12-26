@@ -1,14 +1,19 @@
-import { debounce, ItemView, setIcon } from 'obsidian'
+import { debounce, ItemView, Menu, setIcon, TFile, TFolder, Vault } from 'obsidian'
 import type { WorkspaceLeaf } from 'obsidian'
+import { buildCollections, flatten } from '../core/collections'
+import type { Collection } from '../core/collections'
 import { expectsTranslation, filterPages, MAIN_SECTIONS } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
 import type { PageEntry, PageFilter } from '../types'
 import { openPage } from './actions'
 import { renderLanguageChips } from './chips'
+import { CollectionList } from './collections'
+import { MovePostModal } from './move'
+import { NewCollectionModal } from './new-collection'
 import { NewPostModal } from './new-post'
 import { PublishModal } from './publish'
 import { EMPTY_FILTER } from './settings'
-import { iconButton, keepFocus, withAncestors } from './util'
+import { iconButton, keepFocus, showMenu } from './util'
 
 export const DASHBOARD_VIEW = 'hugo-workbench-dashboard'
 const BATCH = 100
@@ -22,6 +27,10 @@ interface SelectField { key: keyof PageFilter; el: HTMLSelectElement; options: (
 export class DashboardView extends ItemView {
   private inputs: { key: 'text' | 'from' | 'to'; el: HTMLInputElement }[] = []
   private selects: SelectField[] = []
+  private mainEl!: HTMLElement
+  private tree: Collection[] = []
+  private collectionList!: CollectionList
+  private headerEl!: HTMLElement
   private noticeEl!: HTMLElement
   private noticeText!: HTMLElement
   private countEl!: HTMLElement
@@ -46,15 +55,18 @@ export class DashboardView extends ItemView {
   async onOpen() {
     this.contentEl.empty()
     this.contentEl.addClass('hwb-dashboard')
+    this.collectionList = new CollectionList(this.contentEl, this.plugin, (folder) => this.setFilter({ folder }))
+    this.mainEl = this.contentEl.createDiv({ cls: 'hwb-main' })
     this.buildFilters()
 
-    this.noticeEl = this.contentEl.createDiv({ cls: 'hwb-notice', attr: { role: 'status' } })
+    this.noticeEl = this.mainEl.createDiv({ cls: 'hwb-notice', attr: { role: 'status' } })
     setIcon(this.noticeEl.createSpan({ cls: 'hwb-notice-icon' }), 'alert-triangle')
     this.noticeText = this.noticeEl.createSpan({ cls: 'hwb-notice-text' })
     this.noticeEl.createEl('button', { text: 'Try again', attr: { type: 'button' } })
       .addEventListener('click', () => void this.plugin.store.reload())
 
-    this.scroller = this.contentEl.createDiv({ cls: 'hwb-scroller' })
+    this.headerEl = this.mainEl.createDiv({ cls: 'hwb-collection' })
+    this.scroller = this.mainEl.createDiv({ cls: 'hwb-scroller' })
     this.table = this.scroller.createEl('table', { cls: 'hwb-table' })
     const head = this.table.createEl('thead').createEl('tr')
     for (const [text, cls] of COLUMNS) head.createEl('th', { text, cls, attr: { scope: 'col' } })
@@ -81,13 +93,14 @@ export class DashboardView extends ItemView {
 
   private buildFilters() {
     const { store } = this.plugin
-    const bar = this.contentEl.createDiv({ cls: 'hwb-filters', attr: { role: 'search' } })
+    const bar = this.mainEl.createDiv({ cls: 'hwb-filters', attr: { role: 'search' } })
     const languages = () => store.site.languages.map((l): Option => [l.key, l.label || l.key])
 
     this.addInput(bar, 'text', 'search', 'Title or path').addClass('hwb-search')
-    this.addSelect(bar, 'folder', 'Folder', () => this.folderOptions())
+    // Stands in for the list on the left where there is no room for it.
+    this.addSelect(bar, 'folder', 'Collection', () => this.folderOptions()).addClass('hwb-folder-select')
     this.addSelect(bar, 'draft', 'Status', () => [['all', 'Drafts and published'], ['draft', 'Drafts'], ['published', 'Published']])
-    this.addSelect(bar, 'tag', 'Tag', () => [['', 'All tags'], ...unique(store.all.flatMap((p) => p.tags))])
+    this.addSelect(bar, 'tag', 'Tag', () => [['', 'All tags'], ...unique(store.content.pages.flatMap((p) => p.tags))])
     this.addSelect(bar, 'language', 'Language', () => [['', 'All languages'], ...languages()], true)
     this.addSelect(bar, 'missingLanguage', 'Missing translation', () => [['', 'Any translations'], ...languages().map(([key, name]): Option => [key, `Missing ${name}`])], true)
     const dates = bar.createDiv({ cls: 'hwb-dates' })
@@ -95,7 +108,7 @@ export class DashboardView extends ItemView {
     dates.createSpan({ text: 'to', attr: { 'aria-hidden': 'true' } })
     this.addInput(dates, 'to', 'date', 'To date')
 
-    const summary = this.contentEl.createDiv({ cls: 'hwb-summary' })
+    const summary = this.mainEl.createDiv({ cls: 'hwb-summary' })
     this.countEl = summary.createSpan({ cls: 'hwb-count', attr: { 'aria-live': 'polite' } })
     this.clearButton = summary.createEl('button', { text: 'Clear filters', cls: 'hwb-text-button', attr: { type: 'button' } })
     this.clearButton.addEventListener('click', () => this.clearFilters())
@@ -108,12 +121,10 @@ export class DashboardView extends ItemView {
   }
 
   private folderOptions(): Option[] {
-    const { all, site } = this.plugin.store
-    const everything: Option[] = site.mainSections
-      ? [[MAIN_SECTIONS, `Main: ${site.mainSections.join(', ')}`], ['', 'All folders']]
-      : [[this.filter.folder && MAIN_SECTIONS, 'All folders']]
-    // Deeper folders, such as one per month, would bury the rest. Search still finds them by path.
-    return [...everything, ...unique(all.flatMap((p) => withAncestors(p.folder).slice(0, 2)))]
+    const everything: Option[] = this.plugin.store.site.mainSections
+      ? [[MAIN_SECTIONS, 'Main sections'], ['', 'All pages']]
+      : [[this.filter.folder && MAIN_SECTIONS, 'All pages']]
+    return [...everything, ...flatten(this.tree).map(({ collection, depth }): Option => [collection.folder, '\u2003'.repeat(depth) + collection.title])]
   }
 
   private readonly wantsTranslation = (page: PageEntry) =>
@@ -131,18 +142,19 @@ export class DashboardView extends ItemView {
     const el = parent.createEl('select', { cls: 'dropdown', attr: { 'aria-label': label } })
     el.addEventListener('change', () => this.setFilter({ [key]: el.value }))
     this.selects.push({ key, el, options, multilingual, signature: '' })
+    return el
   }
 
   private setFilter(change: Partial<PageFilter>) {
     Object.assign(this.filter, change)
     this.saveFilter()
     this.applyFilter(true)
+    this.updateSelects()
   }
 
   private clearFilters() {
     Object.assign(this.filter, EMPTY_FILTER)
     for (const { key, el } of this.inputs) el.value = this.filter[key]
-    this.updateSelects()
     this.setFilter({})
     this.inputs[0]?.el.focus()
   }
@@ -168,13 +180,17 @@ export class DashboardView extends ItemView {
     const { problem } = this.plugin.store
     this.noticeEl.toggle(!!problem)
     this.noticeText.setText(problem ?? '')
-    this.updateSelects()
     this.applyFilter(false)
+    this.updateSelects()
   }
 
   private applyFilter(fromTop: boolean) {
     const { store } = this.plugin
-    const all = store.all
+    const { pages: all, collections } = store.content
+    const { folder, language } = this.filter
+    this.tree = buildCollections(language ? all.filter((p) => p.language === language) : all, collections, language, store.site)
+    this.collectionList.render(this.tree, folder)
+    this.renderHeader(flatten(this.tree).find(({ collection }) => collection.folder === folder)?.collection)
     this.results = filterPages(all, this.filter, store.site, this.wantsTranslation)
     const filtered = (Object.keys(EMPTY_FILTER) as (keyof PageFilter)[]).some((key) => this.filter[key] !== EMPTY_FILTER[key])
     const total = `${all.length.toLocaleString()} ${all.length === 1 ? 'page' : 'pages'}`
@@ -195,6 +211,31 @@ export class DashboardView extends ItemView {
       this.showMore(keep)
     })
     this.scroller.scrollTop = fromTop ? 0 : scrollTop
+  }
+
+  private renderHeader(collection: Collection | undefined) {
+    this.headerEl.toggle(!!collection)
+    keepFocus(this.headerEl, () => {
+      this.headerEl.empty()
+      if (!collection) return
+      const { folder, page, title } = collection
+      const text = this.headerEl.createDiv({ cls: 'hwb-collection-text' })
+      const name = text.createDiv({ cls: 'hwb-collection-title', text: title })
+      if (page?.draft) name.createSpan({ cls: 'hwb-badge', text: 'Draft' })
+      text.createDiv({
+        cls: 'hwb-collection-description',
+        text: page ? page.description || 'No description.'
+          : folder.includes('/') ? 'This folder has no page on your site.' : 'Hugo makes a plain page for this folder. Create one to give it a title and a description.',
+      })
+      if (page) {
+        if (this.plugin.store.site.languages.length > 1) renderLanguageChips(this.headerEl, this.plugin, page)
+        this.headerEl.createEl('button', { text: 'Edit', attr: { type: 'button', 'data-focus-key': 'edit', 'aria-label': `Edit ${page.path}` } })
+          .addEventListener('click', (evt) => void openPage(this.app, page.path, evt))
+      } else {
+        this.headerEl.createEl('button', { text: 'Create page…', attr: { type: 'button', 'data-focus-key': 'create' } })
+          .addEventListener('click', () => new NewCollectionModal(this.plugin, { folder, language: this.filter.language }).open())
+      }
+    })
   }
 
   private showMore(count = BATCH) {
@@ -219,6 +260,14 @@ export class DashboardView extends ItemView {
     }
     link.addEventListener('click', open)
     link.addEventListener('auxclick', (evt) => { if (evt.button === 1) open(evt) })
+    row.addEventListener('contextmenu', (evt) => {
+      evt.preventDefault()
+      new Menu()
+        .addItem((item) => item.setTitle('Open').setIcon('file').onClick((e) => void openPage(this.app, page.path, e)))
+        .addItem((item) => item.setTitle('Move to another collection…').setIcon('folder-input').onClick(() => new MovePostModal(this.plugin, page).open()))
+        .showAtMouseEvent(evt)
+    })
+    if (page.bundle) this.renderFiles(title, page.bundle)
     if (page.error) {
       const label = `Front matter cannot be read: ${page.error}`
       setIcon(title.createSpan({ cls: 'hwb-row-error', attr: { role: 'img', 'aria-label': label } }), 'alert-triangle')
@@ -228,6 +277,29 @@ export class DashboardView extends ItemView {
     const status = row.createEl('td', { cls: 'hwb-status' })
     if (page.draft) status.createSpan({ cls: 'hwb-badge', text: 'Draft' })
     renderLanguageChips(row.createEl('td', { cls: 'hwb-languages' }), this.plugin, page, this.wantsTranslation(page))
+  }
+
+  /** The images and other files that belong to a post with its own folder. */
+  private renderFiles(parent: HTMLElement, bundle: string) {
+    const folder = this.app.vault.getFolderByPath(bundle)
+    const files: TFile[] = []
+    if (folder instanceof TFolder) {
+      Vault.recurseChildren(folder, (file) => {
+        if (file instanceof TFile && !(file.parent === folder && /^index(\.[^.]+)?\.md$/i.test(file.name))) files.push(file)
+      })
+    }
+    if (!files.length) return
+    const button = parent.createEl('button', {
+      cls: 'hwb-text-button hwb-files', text: `${files.length} ${files.length === 1 ? 'file' : 'files'}`,
+      attr: { type: 'button', 'data-focus-key': `${bundle}|files` },
+    })
+    button.addEventListener('click', (evt) => {
+      const menu = new Menu()
+      for (const file of files.sort((a, b) => COLLATOR.compare(a.path, b.path))) {
+        menu.addItem((item) => item.setTitle(file.path.slice(bundle.length + 1)).setIcon('paperclip').onClick((e) => void openPage(this.app, file.path, e)))
+      }
+      showMenu(menu, button, evt)
+    })
   }
 }
 

@@ -1,4 +1,5 @@
 import { setIcon } from 'obsidian'
+import type { Menu } from 'obsidian'
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -36,4 +37,17 @@ export function keepFocus(container: HTMLElement, render: () => void) {
   const key = active && container.contains(active) ? active.getAttribute('data-focus-key') : null
   render()
   if (key) container.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true })
+}
+
+export function showMenu(menu: Menu, button: HTMLElement, evt: MouseEvent) {
+  // Keyboard clicks have no pointer position.
+  if (evt.detail === 0) {
+    const box = button.getBoundingClientRect()
+    menu.showAtPosition({ x: box.left, y: box.bottom }, button.doc)
+  } else menu.showAtMouseEvent(evt)
+}
+
+/** Percent-encoded Chinese and the like, shown as text. */
+export function readableUrl(url: string): string {
+  try { return decodeURI(url) } catch { return url }
 }

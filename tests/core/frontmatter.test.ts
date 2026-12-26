@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getField, parseFrontMatter, setFrontMatterValue, translationSkeleton } from '../../src/core/frontmatter'
+import { getField, parseFrontMatter, setFrontMatterValue, translationSkeleton, setFrontMatterList } from '../../src/core/frontmatter'
 
 const BOM = '\uFEFF'
 const block = (inner: string, body = 'body\n') => `---\n${inner}\n---\n${body}`
@@ -179,4 +179,25 @@ describe('translationSkeleton', () => {
     expect(translationSkeleton('just text')).toBe('---\ndraft: true\n---\n\n')
   })
   it('refuses JSON', () => expect(() => translationSkeleton('{"a": 1}\n')).toThrow())
+})
+
+describe('setFrontMatterList', () => {
+  it.each([
+    ['---\na: 1\n---\nb', '---\na: 1\naliases: ["x", "新/"]\n---\nb'],
+    ['---\naliases:\na: 1 # c\n---\n', '---\naliases: ["x", "新/"]\na: 1 # c\n---\n'],
+    ['---\naliases: [old] # c\na: 1\n---\n', '---\naliases: ["x", "新/"] # c\na: 1\n---\n'],
+    ['---\naliases: old\n---\n', '---\naliases: ["x", "新/"]\n---\n'],
+    ['---\nAliases:\n  - old\n  - "b"\n\n# c\na: 1\n---\n', '---\nAliases:\n  - "x"\n  - "新/"\n\n# c\na: 1\n---\n'],
+    ['---\r\naliases:\r\n- old\r\na: 1\r\n---\r\n', '---\r\naliases:\r\n- "x"\r\n- "新/"\r\na: 1\r\n---\r\n'],
+    ['+++\na = 1\n[t]\nb = 2\n+++\n', '+++\na = 1\naliases = ["x", "新/"]\n[t]\nb = 2\n+++\n'],
+    ['+++\naliases = [\n  "old", # c\n]\na = 1\n+++\n', '+++\naliases = ["x", "新/"]\na = 1\n+++\n'],
+    ['body', '---\naliases: ["x", "新/"]\n---\nbody'],
+  ])('%j', (text, expected) => expect(setFrontMatterList(text, 'aliases', ['x', '新/'])).toBe(expected))
+
+  it('empties a list, and refuses what it cannot edit', () => {
+    expect(setFrontMatterList('---\naliases:\n  - a\n---\n', 'aliases', [])).toBe('---\naliases:\n  []\n---\n')
+    for (const text of ['{"a": 1}\n', '---\naliases: {a: 1}\n---\n', '---\n{a: 1}\n---\n', '+++\n[aliases]\na = 1\n+++\n']) {
+      expect(() => setFrontMatterList(text, 'aliases', ['x']), text).toThrow(/Cannot/)
+    }
+  })
 })

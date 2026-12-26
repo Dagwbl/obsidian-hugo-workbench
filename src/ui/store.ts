@@ -1,5 +1,6 @@
 import { Component, FileSystemAdapter, TFile } from 'obsidian'
 import type { TAbstractFile } from 'obsidian'
+import { splitContent } from '../core/collections'
 import { parseFrontMatter } from '../core/frontmatter'
 import { buildPage, translationStatus } from '../core/pages'
 import { findHugo, HugoCli, isOldHugo, OLDEST_HUGO } from '../hugo/cli'
@@ -40,6 +41,7 @@ export class PageStore extends Component {
   private readonly reads = new Map<string, number>()
   private readCount = 0
   private groups: Map<string, PageEntry[]> | null = null
+  private split: ReturnType<typeof splitContent> | null = null
   private generation = 0
   private readonly listeners = new Set<() => void>()
   private connectProblem: string | null = null
@@ -84,7 +86,16 @@ export class PageStore extends Component {
 
   emit() { for (const listener of [...this.listeners]) listener() }
 
+  /** Every Markdown file in the content folders. */
   get all(): PageEntry[] { return [...this.pages.values()] }
+
+  /** The posts, and the pages of the folders they are in. */
+  get content(): ReturnType<typeof splitContent> { return this.split ??= splitContent(this.all) }
+
+  private pagesChanged() {
+    this.groups = null
+    this.split = null
+  }
 
   /** Why Hugo data is missing or old, in plain words. */
   get problem(): string | null { return this.connectProblem ?? this.listProblem }
@@ -169,7 +180,7 @@ export class PageStore extends Component {
       for (const [path, page] of this.pages) {
         this.pages.set(path, { ...page, permalink: this.rows.get(path.normalize('NFC'))?.permalink || null })
       }
-      this.groups = null
+      this.pagesChanged()
     } while (this.listAgain)
   }
 
@@ -261,7 +272,7 @@ export class PageStore extends Component {
     const changed = this.heads.get(path) !== head || !this.pages.has(path)
     this.heads.set(path, head)
     this.pages.set(path, this.build(path, text))
-    this.groups = null
+    this.pagesChanged()
     return changed
   }
 
@@ -284,7 +295,7 @@ export class PageStore extends Component {
     this.pages.delete(path)
     this.heads.delete(path)
     this.reads.delete(path)
-    this.groups = null
+    this.pagesChanged()
   }
 
   private scheduleList() {

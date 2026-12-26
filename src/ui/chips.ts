@@ -2,6 +2,7 @@ import { Menu } from 'obsidian'
 import type HugoWorkbenchPlugin from '../main'
 import type { PageEntry } from '../types'
 import { createTranslation, openPage } from './actions'
+import { showMenu } from './util'
 
 /** One button per site language: open it, create it, or see which files clash. */
 export function renderLanguageChips(parent: HTMLElement, plugin: HugoWorkbenchPlugin, page: PageEntry, offerMissing = true) {
@@ -25,11 +26,7 @@ export function renderLanguageChips(parent: HTMLElement, plugin: HugoWorkbenchPl
         for (const path of clashing) {
           menu.addItem((item) => item.setTitle(path).setIcon('file-warning').onClick((e) => void openPage(app, path, e)))
         }
-        // Keyboard clicks have no pointer position.
-        if (evt.detail === 0) {
-          const box = chip.getBoundingClientRect()
-          menu.showAtPosition({ x: box.left, y: box.bottom }, chip.doc)
-        } else menu.showAtMouseEvent(evt)
+        showMenu(menu, chip, evt)
       })
     } else if (existing) {
       chip.toggleClass('is-current', existing === page.path)

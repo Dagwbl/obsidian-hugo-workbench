@@ -33,8 +33,15 @@ export interface PageEntry {
   date: string | null
   draft: boolean
   tags: string[]
-  /** Folder below the content dir, e.g. "posts/note"; "" at the root. */
+  /** Folder below the content dir, e.g. "posts/note"; "" at the root. For a bundle, the folder that holds it. */
   folder: string
+  /** A collection is an _index file: the page of its folder. */
+  kind: 'page' | 'collection'
+  /** Vault path of the folder a page has to itself, when it is an index file. Everything else in there belongs to the page. */
+  bundle: string | null
+  description: string
+  /** Sort order among its siblings; 0 is unset and goes last. */
+  weight: number
   language: string
   /** Same for every translation of one page. */
   translationKey: string

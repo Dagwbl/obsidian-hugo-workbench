@@ -51,12 +51,33 @@ button.hwb-chip.is-conflict { border-color: var(--text-warning); background: tra
 /* Dashboard */
 .workspace-leaf-content .view-content.hwb-dashboard {
   display: flex;
-  flex-direction: column;
-  gap: var(--size-4-2);
-  padding: var(--size-4-3) var(--size-4-4) 0;
+  padding: 0;
   overflow: hidden;
   container-type: inline-size;
 }
+.hwb-main { display: flex; flex: 1; flex-direction: column; gap: var(--size-4-2); min-width: 0; padding: var(--size-4-3) var(--size-4-4) 0; }
+.hwb-filters .hwb-folder-select { display: none; }
+
+.hwb-collections { display: flex; flex: 0 0 230px; flex-direction: column; min-height: 0; border-inline-end: var(--border-width) solid var(--background-modifier-border); font-size: var(--font-ui-small); }
+.hwb-collections-head { display: flex; align-items: center; justify-content: space-between; padding: var(--size-4-3) var(--size-4-2) var(--size-4-1) var(--size-4-4); color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-medium); }
+.hwb-collections-list { flex: 1; min-height: 0; padding: 0 var(--size-4-2) var(--size-4-8); overflow-y: auto; }
+.hwb-collections-list ul { margin: 0; padding: 0; list-style: none; }
+.hwb-collections-list li { margin: 0; }
+.hwb-collections-list ul ul { padding-inline-start: var(--size-4-3); }
+.hwb-collection-row { display: flex; align-items: center; border-radius: var(--radius-s); }
+.hwb-collection-row:hover { background: var(--background-modifier-hover); }
+.hwb-collection-row.is-current { background: var(--background-modifier-active-hover); }
+.hwb-collection-row .hwb-collection-toggle { flex: 0 0 20px; justify-content: center; height: 24px; padding: 0; background: transparent; box-shadow: none; --icon-size: var(--icon-xs); }
+button.hwb-collection-name { display: flex; flex: 1; gap: var(--size-4-1); align-items: center; justify-content: flex-start; min-width: 0; height: auto; min-height: 26px; padding: var(--size-2-1) var(--size-4-2) var(--size-2-1) var(--size-2-1); background: transparent; box-shadow: none; color: var(--text-normal); font-size: inherit; }
+.hwb-collection-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hwb-collection-missing { display: flex; flex: none; color: var(--text-warning); --icon-size: var(--icon-xs); }
+.hwb-collection-count { margin-inline-start: auto; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
+
+.hwb-collection { display: flex; align-items: center; gap: var(--size-4-2); padding: var(--size-4-2) var(--size-4-3); border-radius: var(--radius-m); background: var(--background-secondary); font-size: var(--font-ui-small); }
+.hwb-collection-text { flex: 1; min-width: 0; }
+.hwb-collection-title { display: flex; align-items: center; gap: var(--size-4-2); font-weight: var(--font-semibold); }
+.hwb-collection-description { color: var(--text-muted); overflow-wrap: anywhere; }
+button.hwb-files { margin-inline-start: var(--size-4-2); font-size: var(--font-ui-smaller); }
 .hwb-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-2); }
 .hwb-filters .hwb-search { flex: 1 1 200px; min-width: 0; }
 .hwb-filters .dropdown { max-width: 200px; }
@@ -104,6 +125,10 @@ button.hwb-text-button:hover { color: var(--text-accent-hover); text-decoration:
 }
 button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 
+@container (max-width: 860px) {
+  .hwb-collections { display: none; }
+  .hwb-filters .hwb-folder-select { display: block; }
+}
 @container (max-width: 640px) {
   .hwb-table .hwb-folder { display: none; }
 }
@@ -137,6 +162,9 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 /* New post */
 .hwb-path-preview { min-height: 1.5em; padding-top: var(--size-4-2); color: var(--text-muted); font-family: var(--font-monospace); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 .hwb-error { color: var(--text-error); font-size: var(--font-ui-small); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.hwb-suggest-title { margin-inline-start: var(--size-4-2); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.hwb-move-list { display: flex; flex-direction: column; gap: var(--size-4-2); padding: var(--size-4-2) 0; font-size: var(--font-ui-small); overflow-wrap: anywhere; }
+.hwb-move-old { color: var(--text-muted); }
 
 /* Preview */
 .workspace-leaf-content .view-content.hwb-preview { display: flex; flex-direction: column; padding: 0; overflow: hidden; }

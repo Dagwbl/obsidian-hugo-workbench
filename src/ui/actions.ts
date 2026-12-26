@@ -25,7 +25,7 @@ export async function openPage(app: App, path: string, evt?: UserEvent) {
 }
 
 /** Text typed in the last two seconds may not be on disk yet. */
-async function saveOpenEditors(app: App, file: TFile) {
+export async function saveOpenEditors(app: App, file: TFile) {
   for (const leaf of app.workspace.getLeavesOfType('markdown')) {
     if (leaf.view instanceof MarkdownView && leaf.view.file === file) await leaf.view.save()
   }
@@ -45,6 +45,11 @@ export async function editValue(app: App, path: string, key: string, value: stri
   }
 }
 
+export async function createParent(app: App, path: string) {
+  const parent = path.slice(0, Math.max(0, path.lastIndexOf('/')))
+  if (parent && !app.vault.getFolderByPath(parent)) await app.vault.createFolder(parent)
+}
+
 export async function createTranslation(plugin: HugoWorkbenchPlugin, page: PageEntry, language: string) {
   const { app, store } = plugin
   const { vault } = app
@@ -57,8 +62,7 @@ export async function createTranslation(plugin: HugoWorkbenchPlugin, page: PageE
     if (!source) throw new Error(`${page.path} no longer exists.`)
     await saveOpenEditors(app, source)
     const text = translationSkeleton(await vault.read(source))
-    const parent = path.slice(0, Math.max(0, path.lastIndexOf('/')))
-    if (parent && !vault.getFolderByPath(parent)) await vault.createFolder(parent)
+    await createParent(app, path)
     await vault.create(path, text)
     await openPage(app, path)
   } catch (e) {

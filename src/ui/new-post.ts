@@ -1,6 +1,7 @@
 import { AbstractInputSuggest, Modal, Notice, normalizePath, Setting } from 'obsidian'
 import type { App, TextComponent } from 'obsidian'
 import { slugify } from '../core/checks'
+import { buildCollections, flatten } from '../core/collections'
 import { getField, parseFrontMatter } from '../core/frontmatter'
 import { buildPage } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
@@ -10,15 +11,20 @@ import { cleanDir, messageOf, withAncestors } from './util'
 
 type Target = { path: string } | { hint: string } | { problem: string }
 
-class FolderSuggest extends AbstractInputSuggest<string> {
-  constructor(app: App, input: HTMLInputElement, private readonly folders: string[], private readonly pick: (folder: string) => void) { super(app, input) }
+/** Offers folders by path or by the title of their collection. */
+export class FolderSuggest extends AbstractInputSuggest<string> {
+  constructor(app: App, input: HTMLInputElement, private readonly folders: string[], private readonly titles: Map<string, string>, private readonly pick: (folder: string) => void) { super(app, input) }
 
   getSuggestions(query: string) {
     const text = query.toLowerCase()
-    return this.folders.filter((folder) => folder.toLowerCase().includes(text))
+    return this.folders.filter((folder) => folder.toLowerCase().includes(text) || !!this.titles.get(folder)?.toLowerCase().includes(text))
   }
 
-  renderSuggestion(folder: string, el: HTMLElement) { el.setText(folder) }
+  renderSuggestion(folder: string, el: HTMLElement) {
+    el.setText(folder)
+    const title = this.titles.get(folder)
+    if (title) el.createSpan({ cls: 'hwb-suggest-title', text: title })
+  }
 
   selectSuggestion(folder: string) {
     this.setValue(folder)
@@ -28,12 +34,39 @@ class FolderSuggest extends AbstractInputSuggest<string> {
 }
 
 /** Where a new page goes. The suffix is left out only where the folder alone gives the language. */
-function newPostPath(site: HugoSite, language: string, folder: string, name: string): string {
+export function newPostPath(site: HugoSite, language: string, folder: string, name: string): string {
   const dir = cleanDir(site.languages.find((l) => l.key === language)?.contentDir ?? site.contentDir)
   const base = [dir, folder, name].filter(Boolean).join('/')
   const separateDirs = new Set(site.languages.map((l) => cleanDir(l.contentDir))).size > 1
   const plainWorks = site.languages.length === 1 || (separateDirs && buildPage(`${base}.md`, '', site).language === language)
   return normalizePath(plainWorks ? `${base}.md` : `${base}.${language}.md`)
+}
+
+/** Every folder below the content folders. */
+export function contentFolders({ app, store }: HugoWorkbenchPlugin): string[] {
+  const dirs = [...new Set(store.site.languages.map((l) => cleanDir(l.contentDir)))].sort((a, b) => b.length - a.length)
+  const inVault = app.vault.getAllFolders().flatMap(({ path }) => {
+    const dir = dirs.find((d) => d === '' ? path !== '/' : path.startsWith(`${d}/`))
+    return dir === undefined ? [] : [dir ? path.slice(dir.length + 1) : path]
+  })
+  return [...new Set([...inVault, ...store.all.flatMap((p) => withAncestors(p.folder))])].sort((a, b) => a.localeCompare(b))
+}
+
+export function collectionTitles({ store }: HugoWorkbenchPlugin): Map<string, string> {
+  const { collections, pages } = store.content
+  return new Map(flatten(buildCollections(pages, collections, '', store.site)).map(({ collection }) => [collection.folder, collection.title]))
+}
+
+/** macOS and Windows treat "Posts" and "posts" as one folder, but Hugo and Obsidian do not. */
+export function matchFolder(plugin: HugoWorkbenchPlugin, value: string): string {
+  const typed = cleanDir(value)
+  const known = contentFolders(plugin)
+  return known.includes(typed) ? typed : known.find((f) => f.toLowerCase() === typed.toLowerCase()) ?? typed
+}
+
+export function folderProblem(folder: string): string | null {
+  if (/[:*?"<>|]/.test(folder)) return 'A folder cannot contain : * ? " < > or |.'
+  return folder.split('/').some((part) => part.startsWith('.')) ? 'Obsidian hides names that start with a dot.' : null
 }
 
 export class NewPostModal extends Modal {
@@ -86,7 +119,7 @@ export class NewPostModal extends Modal {
       }
       text.inputEl.setAttribute('aria-label', 'Folder')
       text.setPlaceholder('posts').setValue(this.folder).onChange(pick)
-      new FolderSuggest(this.app, text.inputEl, this.folders(), pick)
+      new FolderSuggest(this.app, text.inputEl, contentFolders(plugin), collectionTitles(plugin), pick)
     })
 
     if (site.languages.length > 1) {
@@ -133,32 +166,20 @@ export class NewPostModal extends Modal {
     })
   }
 
-  private folders(): string[] {
-    const { store } = this.plugin
-    const dirs = [...new Set(store.site.languages.map((l) => cleanDir(l.contentDir)))].sort((a, b) => b.length - a.length)
-    const inVault = this.app.vault.getAllFolders().flatMap(({ path }) => {
-      const dir = dirs.find((d) => d === '' ? path !== '/' : path.startsWith(`${d}/`))
-      return dir === undefined ? [] : [dir ? path.slice(dir.length + 1) : path]
-    })
-    return [...new Set([...inVault, ...store.all.flatMap((p) => withAncestors(p.folder))])].sort((a, b) => a.localeCompare(b))
-  }
-
   /** The path to create, or the reason there is none yet. */
   private target(): Target {
     const { store } = this.plugin
     const { site } = store
     if (!store.cli) return { problem: store.problem ?? 'Still looking for Hugo. Close this window and try again in a moment.' }
-    const typed = cleanDir(this.folder)
-    // macOS and Windows treat "Posts" and "posts" as one folder, but Hugo and Obsidian do not.
-    const known = this.folders()
-    const folder = known.includes(typed) ? typed : known.find((f) => f.toLowerCase() === typed.toLowerCase()) ?? typed
+    const folder = matchFolder(this.plugin, this.folder)
     let name = this.name.trim().replace(/\.md$/i, '')
     const suffix = site.languages.find((l) => name.toLowerCase().endsWith(`.${l.key.toLowerCase()}`))
     if (suffix) name = name.slice(0, -suffix.key.length - 1)
     if (!name) return { hint: 'Enter a title or a filename.' }
     if (/[\\/:*?"<>|]/.test(name)) return { problem: 'A filename cannot contain \\ / : * ? " < > or |.' }
-    if (/[:*?"<>|]/.test(folder)) return { problem: 'A folder cannot contain : * ? " < > or |.' }
-    if ([...folder.split('/'), name].some((part) => part.startsWith('.'))) return { problem: 'Obsidian hides names that start with a dot.' }
+    const folderIssue = folderProblem(folder)
+    if (folderIssue) return { problem: folderIssue }
+    if (name.startsWith('.')) return { problem: 'Obsidian hides names that start with a dot.' }
 
     const path = newPostPath(site, this.language, folder, name)
     if (this.app.vault.getAbstractFileByPath(path)) return { problem: `${path} already exists.` }

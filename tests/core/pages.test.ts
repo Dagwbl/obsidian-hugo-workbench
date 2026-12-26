@@ -14,6 +14,7 @@ describe('buildPage', () => {
     const row = { path: 'content/posts/note/a.zh.md', permalink: 'https://h.io/zh/a/', kind: 'page', section: 'posts' }
     expect(buildPage(row.path, '---\ntitle: T\ndate: 2025-01-02\ndraft: true\ntags: [a, 2, null]\n---\n', site, row)).toEqual({
       path: row.path, title: 'T', date: '2025-01-02', draft: true, tags: ['a', '2'], folder: 'posts/note', language: 'zh',
+      kind: 'page', bundle: null, description: '', weight: 0,
       translationKey: 'posts/note/a', permalink: row.permalink,
     })
   })

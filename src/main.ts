@@ -1,5 +1,7 @@
 import { Plugin } from 'obsidian'
 import { DASHBOARD_VIEW, DashboardView } from './ui/dashboard'
+import { MovePostModal } from './ui/move'
+import { NewCollectionModal } from './ui/new-collection'
 import { NewPostModal } from './ui/new-post'
 import { PREVIEW_VIEW, PreviewView } from './ui/preview'
 import { PublishModal } from './ui/publish'
@@ -34,6 +36,16 @@ export default class HugoWorkbenchPlugin extends Plugin {
     this.addCommand({ id: 'open-dashboard', name: 'Open dashboard', callback: () => void this.openDashboard() })
     this.addCommand({ id: 'open-post-details', name: 'Open post details', callback: () => void this.openSidebar() })
     this.addCommand({ id: 'new-post', name: 'New post', callback: () => new NewPostModal(this).open() })
+    this.addCommand({ id: 'new-collection', name: 'New collection', callback: () => new NewCollectionModal(this).open() })
+    this.addCommand({
+      id: 'move-post', name: 'Move post to another collection',
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile()
+        const page = file && this.store.content.pages.find((p) => p.path === file.path)
+        if (page && !checking) new MovePostModal(this, page).open()
+        return !!page
+      },
+    })
     this.addCommand({ id: 'open-preview', name: 'Open preview', callback: () => void this.openPreview() })
     this.addCommand({ id: 'publish', name: 'Publish changes', callback: () => new PublishModal(this).open() })
     this.addCommand({ id: 'toggle-server', name: 'Start or stop server', callback: () => void this.server.toggle() })

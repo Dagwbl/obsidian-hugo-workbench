@@ -1,13 +1,15 @@
 import { debounce, ItemView, Notice, setIcon, ToggleComponent } from 'obsidian'
 import type { WorkspaceLeaf } from 'obsidian'
 import { checkPage, slugify } from '../core/checks'
+import { collectionPage } from '../core/collections'
 import { asText, getField, parseFrontMatter } from '../core/frontmatter'
 import type HugoWorkbenchPlugin from '../main'
 import type { CheckResult, PageEntry, ParsedFrontMatter } from '../types'
 import { editValue } from './actions'
 import { renderLanguageChips } from './chips'
+import { MovePostModal } from './move'
 import { PublishModal } from './publish'
-import { iconButton, isWebUrl, keepFocus, messageOf } from './util'
+import { iconButton, isWebUrl, keepFocus, messageOf, readableUrl } from './util'
 
 export const SIDEBAR_VIEW = 'hugo-workbench-post'
 
@@ -110,9 +112,21 @@ export class SidebarView extends ItemView {
     this.renderSlug(page, fm, !!locked)
     this.renderUrl(page)
 
+    // Not for a Markdown file that is part of another post.
+    if (this.plugin.store.content.pages.some((p) => p.path === page.path)) this.renderCollection(page)
+
     if (this.plugin.store.site.languages.length > 1) renderLanguageChips(this.section('Translations'), this.plugin, page)
 
     this.renderChecks(fm)
+  }
+
+  private renderCollection(page: PageEntry) {
+    const row = this.section('Collection').createDiv({ cls: 'hwb-field' })
+    const { site, content } = this.plugin.store
+    const title = collectionPage(content.collections.filter((c) => c.folder === page.folder), page.language, site)?.title
+    row.createSpan({ cls: 'hwb-url', text: title ?? (page.folder || 'Top of the site'), title: page.folder || '/' })
+    row.createEl('button', { text: 'Move…', attr: { type: 'button', 'data-focus-key': 'move' } })
+      .addEventListener('click', () => new MovePostModal(this.plugin, page).open())
   }
 
   private section(name: string) {
@@ -189,7 +203,7 @@ export class SidebarView extends ItemView {
     const url = page.permalink
     if (url) {
       const row = section.createDiv({ cls: 'hwb-field' })
-      row.createSpan({ cls: 'hwb-url', text: readable(url), title: url })
+      row.createSpan({ cls: 'hwb-url', text: readableUrl(url), title: url })
       iconButton(row, 'copy', 'Copy address', () => {
         navigator.clipboard.writeText(url).then(
           () => new Notice('Address copied.'),
@@ -223,9 +237,4 @@ export class SidebarView extends ItemView {
       item.createSpan({ text: message.charAt(0).toUpperCase() + message.slice(1) })
     }
   }
-}
-
-/** Percent-encoded Chinese and the like, shown as text. */
-function readable(url: string): string {
-  try { return decodeURI(url) } catch { return url }
 }

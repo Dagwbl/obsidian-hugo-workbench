@@ -39,20 +39,31 @@ function toTags(value: unknown): string[] {
 export function buildPage(path: string, text: string, site: HugoSite, row?: HugoListRow): PageEntry {
   const { data, error } = parseFrontMatter(text)
   const { relative, key, language } = locate(path, site)
-  const title = getField(data, 'title')
+  const title = asText(getField(data, 'title')).trim()
+  const parent = relative.slice(0, Math.max(0, relative.lastIndexOf('/')))
+  const name = key.slice(key.lastIndexOf('/') + 1)
+  const isBundle = name === 'index' && parent !== ''
+  const isIndex = isBundle || name === '_index'
   return {
     path,
-    title: asText(title).trim() || key.slice(key.lastIndexOf('/') + 1),
+    title: title || (isIndex && parent ? parent.slice(parent.lastIndexOf('/') + 1) : name),
     date: writtenDay(getField(data, 'date')),
     draft: /^(true|t|1)$/i.test(asText(getField(data, 'draft'))),
     tags: toTags(getField(data, 'tags')),
-    folder: relative.slice(0, Math.max(0, relative.lastIndexOf('/'))),
+    folder: isBundle ? parent.slice(0, Math.max(0, parent.lastIndexOf('/'))) : parent,
+    kind: name === '_index' ? 'collection' : 'page',
+    bundle: isBundle ? path.slice(0, path.lastIndexOf('/')) : null,
+    description: asText(getField(data, 'description')).trim(),
+    weight: Number(asText(getField(data, 'weight'))) || 0,
     language,
     translationKey: key,
     permalink: row?.permalink || null,
     ...(error ? { error } : {}),
   }
 }
+
+/** Path below the content folder that holds it. */
+export const contentRelative = (path: string, site: HugoSite) => locate(path, site).relative
 
 export function translationStatus(page: PageEntry, all: PageEntry[], site: HugoSite): TranslationStatus {
   const existing: Record<string, string> = { [page.language]: page.path }
@@ -88,7 +99,7 @@ const fold = (text: string) => text.normalize('NFC').toLowerCase()
 /** Folder filter value for the site's main sections. No real folder can have this name. */
 export const MAIN_SECTIONS = '*main'
 
-const inFolder = (page: PageEntry, folder: string) => page.folder === folder || page.folder.startsWith(`${folder}/`)
+export const inFolder = (page: { folder: string }, folder: string) => page.folder === folder || page.folder.startsWith(`${folder}/`)
 
 const inMainSections = (page: PageEntry, { mainSections }: HugoSite) => !mainSections || mainSections.some((s) => inFolder(page, s))
 

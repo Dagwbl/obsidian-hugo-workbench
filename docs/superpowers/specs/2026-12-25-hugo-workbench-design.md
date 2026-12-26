@@ -34,5 +34,8 @@ Desktop only. TypeScript, Obsidian DOM API, no UI framework. MIT with Front Matt
 
 - **Any vault layout.** The site can be the vault, around it or inside it. Pages use vault paths everywhere; Hugo and Git get site paths, translated at the edges.
 
+- **Collections.** `_index` files are the pages of folders, not posts; an `index` file makes its folder one post. The list uses Hugo's titles and weights. A missing page is pointed out only beside folders that have one, or in the main sections, so folders per month stay quiet.
+- **Moving.** Every translation moves or none does. Redirects are written after the move from the addresses Hugo reports, as relative aliases: the meaning of `/x` changed in Hugo 0.155. Existing relative aliases are adjusted, and any that name the new address are dropped, or the page would redirect to itself.
+
 ## Not yet
 Media library, tag cleanup, shortcode inserter. **Never:** AI features, other site generators.
