@@ -1,22 +1,29 @@
-import { Menu, setIcon } from 'obsidian'
+import { Menu, Notice, setIcon } from 'obsidian'
 import type { View } from 'obsidian'
 import { findCollections, flatten } from '../core/collections'
 import type { Collection } from '../core/collections'
-import { MAIN_SECTIONS } from '../core/pages'
+import { inFolder, MAIN_SECTIONS } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
+import { ON_COMPUTER } from '../node'
 import type { PageEntry } from '../types'
 import { openPage } from './actions'
 import { MovePostModal } from './move'
+import { MoveCollectionModal } from './move-collection'
 import { NewCollectionModal } from './new-collection'
 import { NewPostModal } from './new-post'
+import { reorder } from './reorder'
 import { cleanDir, iconButton, keepFocus } from './util'
 
 /** From this many collections on, finding one by eye takes too long. */
 const MANY = 25
 /** How long a dragged post waits over a closed collection before it opens, in milliseconds. */
 const OPEN_DELAY = 600
-/** Tells a post of the list from anything else that can be dragged. */
-const DRAG_TYPE = 'application/x-hugo-workbench-post'
+/** Tells our posts and collections from anything else that can be dragged. */
+const DRAG_TYPE = 'application/x-hugo-workbench'
+
+const parentOf = (folder: string) => folder.slice(0, Math.max(0, folder.lastIndexOf('/')))
+/** Where something is dropped: in a collection, or between it and its neighbour. */
+type Zone = 'into' | 'before' | 'after'
 
 /** Not in Obsidian's types. */
 interface FileExplorer extends View { revealInFolder?: (folder: unknown) => void }
@@ -32,10 +39,11 @@ export class CollectionList {
   private nodes = new Map<string, Collection>()
   /** What is open now, whether picked or found by searching. */
   private open = new Set<string>()
+  private searching = false
   /** Closed by hand while searching, although something was found in it. */
   private readonly folded = new Set<string>()
-  private dragged: PageEntry | null = null
-  private dropRow: HTMLElement | null = null
+  private dragged: PageEntry | Collection | null = null
+  private drop: { row: HTMLElement; zone: Zone } | null = null
   private openTimer: number | null = null
 
   constructor(parent: HTMLElement, private readonly plugin: HugoWorkbenchPlugin, private readonly select: (folder: string) => void) {
@@ -58,13 +66,13 @@ export class CollectionList {
     this.listEl.addEventListener('contextmenu', (evt) => this.showMenu(evt))
     this.listEl.addEventListener('dragover', (evt) => this.onDragOver(evt))
     this.listEl.addEventListener('dragleave', (evt) => {
-      if (!this.listEl.contains(evt.relatedTarget as Node | null)) this.setDropRow(null)
+      if (!this.listEl.contains(evt.relatedTarget as Node | null)) this.setDrop(null)
     })
     this.listEl.addEventListener('drop', (evt) => this.onDrop(evt))
   }
 
   /** Stops what is still waiting. */
-  close() { this.setDropRow(null) }
+  close() { this.setDrop(null) }
 
   render(tree: Collection[], selected: string) {
     this.last = [tree, selected]
@@ -75,6 +83,7 @@ export class CollectionList {
     this.search.toggle(many)
     const text = many ? this.search.value.trim() : ''
     this.open = new Set(this.plugin.settings.openCollections ?? site.mainSections ?? [])
+    this.searching = text !== ''
     let shown = tree
     if (text) {
       const found = findCollections(tree, text)
@@ -85,7 +94,7 @@ export class CollectionList {
     const signature = JSON.stringify([shown, selected, [...this.open], site.mainSections, text])
     if (signature === this.signature) return
     this.signature = signature
-    this.setDropRow(null)
+    this.setDrop(null)
     const { scrollTop } = this.listEl
     keepFocus(this.listEl, () => {
       this.listEl.empty()
@@ -130,6 +139,8 @@ export class CollectionList {
 
     const button = this.renderName(row, folder, title, folder === selected)
     button.title = folder
+    // Only a computer has the mouse for it, and the Hugo that moving needs.
+    if (ON_COMPUTER) this.makeDraggable(row, node)
     if (missingPage) setIcon(button.createSpan({ cls: 'hwb-collection-missing', attr: { role: 'img', 'aria-label': 'No page of its own' } }), 'alert-triangle')
     button.createSpan({ cls: 'hwb-collection-count', text: count.toLocaleString() })
     if (!isOpen || !children.length) return
@@ -165,7 +176,13 @@ export class CollectionList {
   /** The arrow keys work as in the file explorer. */
   private onKey(evt: KeyboardEvent) {
     const at = this.rowAt(evt)
-    if (!at || evt.ctrlKey || evt.metaKey || evt.altKey || evt.shiftKey) return
+    if (!at || evt.ctrlKey || evt.metaKey || evt.shiftKey) return
+    if (evt.altKey) {
+      if (evt.key !== 'ArrowUp' && evt.key !== 'ArrowDown') return
+      evt.preventDefault()
+      this.shift(at.folder, evt.key === 'ArrowUp' ? -1 : 1)
+      return
+    }
     const { names } = this
     const index = names.findIndex((el) => at.row.contains(el))
     const { folder } = at
@@ -184,7 +201,7 @@ export class CollectionList {
     } else if (evt.key === closer) {
       if (isOpen && node?.children.length) this.setOpen([folder], false)
       else {
-        const parent = folder.slice(0, Math.max(0, folder.lastIndexOf('/')))
+        const parent = parentOf(folder)
         if (parent) names.find((el) => el.dataset.focusKey === `collection|${parent}`)?.focus()
       }
     } else return
@@ -207,6 +224,7 @@ export class CollectionList {
       menu.addSeparator()
       if (page) menu.addItem((item) => item.setTitle('Edit its page').setIcon('pencil').onClick((e) => void openPage(app, page.path, e)))
       else menu.addItem((item) => item.setTitle('Create its page…').setIcon('file-plus').onClick(() => new NewCollectionModal(this.plugin, { folder, language }).open()))
+      if (ON_COMPUTER) menu.addItem((item) => item.setTitle('Rename or move…').setIcon('folder-input').onClick(() => new MoveCollectionModal(this.plugin, folder).open()))
       const reveal = this.revealer(folder)
       if (reveal) menu.addItem((item) => item.setTitle('Show in file explorer').setIcon('folder-open').onClick(reveal))
       menu.addSeparator()
@@ -229,48 +247,104 @@ export class CollectionList {
     return () => void workspace.revealLeaf(leaf).then(() => (leaf.view as FileExplorer).revealInFolder?.(target))
   }
 
-  /** Lets a row of the list of posts be dropped on a collection. */
-  makeDraggable(row: HTMLElement, page: PageEntry) {
+  /** The collections beside this one that have a page to save their place in, in order. Without a page, they come last. */
+  private siblings(folder: string): Collection[] {
+    const parent = parentOf(folder)
+    return (parent ? this.nodes.get(parent)?.children ?? [] : this.last[0]).filter((c) => c.page)
+  }
+
+  /** One place up or down among its neighbours. */
+  private shift(folder: string, by: -1 | 1) {
+    const node = this.nodes.get(folder)
+    if (!node || this.searching) return
+    if (!node.page) {
+      new Notice(`Create a page for ${node.title} first. Its place in the order is saved there.`)
+      return
+    }
+    const siblings = this.siblings(folder)
+    const at = siblings.indexOf(node)
+    if (at + by < 0 || at + by >= siblings.length) return
+    void reorder(this.plugin, siblings, folder, siblings[by < 0 ? at - 1 : at + 2]?.folder ?? null)
+  }
+
+  /** Lets the row of a post or a collection be dropped on a collection. */
+  makeDraggable(row: HTMLElement, what: PageEntry | Collection) {
     row.draggable = true
     row.addEventListener('dragstart', (evt) => {
       if (!evt.dataTransfer) return
-      this.dragged = page
+      this.dragged = what
       // Otherwise the link in the row would be dropped as text in a note.
       evt.dataTransfer.clearData()
-      evt.dataTransfer.setData(DRAG_TYPE, page.path)
+      evt.dataTransfer.setData(DRAG_TYPE, what.folder)
       evt.dataTransfer.effectAllowed = 'move'
     })
   }
 
-  private onDragOver(evt: DragEvent) {
+  /** What letting go here would do. Null is nothing. */
+  private dropAt(evt: DragEvent): { row: HTMLElement; node: Collection; zone: Zone } | null {
     const at = this.rowAt(evt)
     const node = at && this.nodes.get(at.folder)
-    if (!node || !this.dragged || !evt.dataTransfer?.types.includes(DRAG_TYPE)) return this.setDropRow(null)
-    this.setDropRow(at.row, node)
-    if (node.folder === this.dragged.folder) return
-    evt.preventDefault()
-    evt.dataTransfer.dropEffect = 'move'
+    const { dragged } = this
+    if (!node || !dragged || !evt.dataTransfer?.types.includes(DRAG_TYPE)) return null
+    const { row } = at
+    if ('path' in dragged) return { row, node, zone: 'into' }
+    if (inFolder(node, dragged.folder)) return null
+    const box = row.getBoundingClientRect()
+    const height = (evt.clientY - box.top) / box.height
+    if (!this.searching && dragged.page && node.page && parentOf(node.folder) === parentOf(dragged.folder)) {
+      if (height < 0.3) return { row, node, zone: 'before' }
+      // Below an open one are the collections in it, not the next one.
+      if (height > 0.7 && !(this.open.has(node.folder) && node.children.length)) return { row, node, zone: 'after' }
+    }
+    return { row, node, zone: 'into' }
   }
 
-  private setDropRow(row: HTMLElement | null, node?: Collection) {
-    if (row === this.dropRow) return
+  /** It is there already. Still worth waiting over, to open it. */
+  private isHome(node: Collection): boolean {
+    const { dragged } = this
+    return !!dragged && node.folder === ('path' in dragged ? dragged.folder : parentOf(dragged.folder))
+  }
+
+  private onDragOver(evt: DragEvent) {
+    const drop = this.dropAt(evt)
+    this.setDrop(drop)
+    if (!drop || (drop.zone === 'into' && this.isHome(drop.node))) return
+    evt.preventDefault()
+    if (evt.dataTransfer) evt.dataTransfer.dropEffect = 'move'
+  }
+
+  private setDrop(drop: { row: HTMLElement; node: Collection; zone: Zone } | null) {
+    if (drop?.row === this.drop?.row && drop?.zone === this.drop?.zone) return
     if (this.openTimer !== null) window.clearTimeout(this.openTimer)
     this.openTimer = null
-    this.dropRow?.removeClass('is-drop')
-    this.dropRow = row
-    if (!row || !node) return
-    row.toggleClass('is-drop', node.folder !== this.dragged?.folder)
+    this.drop?.row.removeClasses(['is-drop-into', 'is-drop-before', 'is-drop-after'])
+    this.drop = drop
+    if (!drop) return
+    const { row, node, zone } = drop
+    if (zone !== 'into') {
+      row.addClass(`is-drop-${zone}`)
+      return
+    }
+    row.toggleClass('is-drop-into', !this.isHome(node))
     if (node.children.length && !this.open.has(node.folder)) this.openTimer = window.setTimeout(() => this.setOpen([node.folder], true), OPEN_DELAY)
   }
 
   private onDrop(evt: DragEvent) {
-    const page = this.dragged
-    const folder = this.rowAt(evt)?.folder
-    this.setDropRow(null)
-    if (!page || !folder || !this.nodes.has(folder) || folder === page.folder || !evt.dataTransfer?.types.includes(DRAG_TYPE)) return
+    const drop = this.dropAt(evt)
+    const { dragged } = this
+    this.setDrop(null)
+    if (!drop || !dragged || (drop.zone === 'into' && this.isHome(drop.node))) return
     evt.preventDefault()
     this.dragged = null
-    // Shows the new address and asks before anything moves.
-    new MovePostModal(this.plugin, page, folder).open()
+    const { node, zone } = drop
+    // Both windows show the new addresses and ask before anything moves.
+    if ('path' in dragged) new MovePostModal(this.plugin, dragged, node.folder).open()
+    else if (zone === 'into') new MoveCollectionModal(this.plugin, dragged.folder, node.folder).open()
+    else {
+      const siblings = this.siblings(node.folder)
+      const others = siblings.filter((c) => c.folder !== dragged.folder)
+      const at = others.findIndex((c) => c.folder === node.folder) + (zone === 'after' ? 1 : 0)
+      void reorder(this.plugin, siblings, dragged.folder, others[at]?.folder ?? null)
+    }
   }
 }

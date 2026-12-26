@@ -79,7 +79,9 @@ button.hwb-chip.is-conflict { border-color: var(--text-warning); background: tra
 .hwb-collection-row { display: flex; align-items: center; border-radius: var(--radius-s); }
 .hwb-collection-row:hover { background: var(--background-modifier-hover); }
 .hwb-collection-row.is-current { background: var(--background-modifier-active-hover); }
-.hwb-collection-row.is-drop { background: var(--background-modifier-hover); box-shadow: inset 0 0 0 2px var(--interactive-accent); }
+.hwb-collection-row.is-drop-before { box-shadow: 0 -2px 0 var(--interactive-accent); }
+.hwb-collection-row.is-drop-after { box-shadow: 0 2px 0 var(--interactive-accent); }
+.hwb-collection-row.is-drop-into { background: var(--background-modifier-hover); box-shadow: inset 0 0 0 2px var(--interactive-accent); }
 .hwb-collection-row .hwb-collection-toggle { flex: 0 0 20px; justify-content: center; height: 24px; padding: 0; background: transparent; box-shadow: none; --icon-size: var(--icon-xs); }
 button.hwb-collection-name { display: flex; flex: 1; gap: var(--size-4-1); align-items: center; justify-content: flex-start; min-width: 0; height: auto; min-height: 26px; padding: var(--size-2-1) var(--size-4-2) var(--size-2-1) var(--size-2-1); background: transparent; box-shadow: none; color: var(--text-normal); font-size: inherit; }
 .hwb-collection-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -334,3 +336,6 @@ input[type='text'].hwb-invalid { border-color: var(--text-error); }
 .hwb-settings-back > .clickable-icon { margin-inline: calc(-1 * var(--size-4-2)) var(--size-4-1); }
 .hwb-settings-back > .setting-item-info { flex: none; }
 .hwb-settings-group + .hwb-settings-group { margin-top: var(--size-4-4); }
+.hwb-weights { max-height: 40vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: var(--font-ui-small); }
+.hwb-weights li { display: flex; justify-content: space-between; gap: var(--size-4-3); padding-block: var(--size-2-1); overflow-wrap: anywhere; }
+.hwb-weight { color: var(--text-muted); font-variant-numeric: tabular-nums; }

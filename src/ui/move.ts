@@ -9,6 +9,9 @@ import { createParent, saveOpenEditors } from './actions'
 import { collectionTitles, contentFolders, folderProblem, FolderSuggest, matchFolder } from './new-post'
 import { messageOf, readableUrl } from './util'
 
+/** How many problems a message lists. */
+const SHOWN = 8
+
 /** Moves a page, with its translations and its files, and keeps its old addresses working. */
 export class MovePostModal extends Modal {
   private redirect: boolean
@@ -129,8 +132,8 @@ export class MovePostModal extends Modal {
   }
 }
 
-function report(done: string, check: string, problems: string[]) {
-  new Notice(problems.length ? `${check}\n${problems.join('\n')}` : done, problems.length ? 0 : undefined)
+export function report(done: string, check: string, problems: string[]) {
+  new Notice(problems.length ? `${check}\n${[...problems.slice(0, SHOWN), ...(problems.length > SHOWN ? [`And ${problems.length - SHOWN} more.`] : [])].join('\n')}` : done, problems.length ? 0 : undefined)
 }
 
 /** Gives a page a folder of its own, for its images and other files. Returns what was renamed: nothing if it failed. */
@@ -153,8 +156,14 @@ export async function giveFolder(plugin: HugoWorkbenchPlugin, page: PageEntry): 
   }
 }
 
-/** Renames files and keeps their old addresses working. Rejects if nothing moved; returns what went wrong afterwards. */
-async function relocate(plugin: HugoWorkbenchPlugin, versions: PageEntry[], renames: Rename[], redirect: boolean, step: (text: string) => void = () => {}): Promise<string[]> {
+/**
+ * Renames files or folders and keeps the old addresses of `versions` working. Rejects if nothing moved; returns what went
+ * wrong afterwards. `moved` is called in between.
+ */
+export async function relocate(
+  plugin: HugoWorkbenchPlugin, versions: PageEntry[], renames: Rename[], redirect: boolean | ((page: PageEntry) => boolean),
+  step: (text: string) => void = () => {}, moved: () => void = () => {},
+): Promise<string[]> {
   const { app, store } = plugin
   const buildError = () => store.cli?.check().then(() => null, messageOf) ?? null
   step('Checking the site as it is now…')
@@ -164,22 +173,27 @@ async function relocate(plugin: HugoWorkbenchPlugin, versions: PageEntry[], rena
   }
   const [errorBefore] = await Promise.all([buildError(), store.refreshList()])
   if (store.problem) throw new Error(store.problem)
-  const old = versions.map(({ path }) => ({ path, url: store.get(path)?.permalink ?? null }))
+  const old = versions.map((page) => ({ path: page.path, url: store.get(page.path)?.permalink ?? null, redirect: typeof redirect === 'boolean' ? redirect : redirect(page) }))
   step('Moving…')
   await renameAll(app, renames)
+  moved()
   step('Checking the new addresses…')
-  const problems = await keepAddresses(plugin, old.map(({ path, url }) => ({ path: renamed(path, renames), url })), redirect)
+  const problems = await keepAddresses(plugin, old.map((page) => ({ ...page, path: renamed(page.path, renames) })))
   // Other pages may name the old file in a ref shortcode, which stops the whole site from building.
   const error = errorBefore === null ? await buildError() : null
   return error ? [...problems, `Hugo can no longer build the site:\n${error}`] : problems
 }
 
 /** Writes redirects from what Hugo reports. Returns what went wrong: the files have moved by now. */
-async function keepAddresses({ app, store }: HugoWorkbenchPlugin, moved: { path: string; url: string | null }[], redirect: boolean): Promise<string[]> {
+async function keepAddresses({ app, store }: HugoWorkbenchPlugin, moved: { path: string; url: string | null; redirect: boolean }[]): Promise<string[]> {
   const problems: string[] = []
   try {
     for (let i = 0; moved.some(({ path }) => !store.get(path)); i++) {
-      if (i === 100) throw new Error('Obsidian has not picked up the moved files.')
+      if (i === 100) {
+        if (moved.every(({ path }) => !store.get(path))) throw new Error('Obsidian has not picked up the moved files.')
+        // Something else renamed one of them. The others still need their redirects.
+        break
+      }
       await sleep(100)
     }
     await store.refreshList()
@@ -187,7 +201,7 @@ async function keepAddresses({ app, store }: HugoWorkbenchPlugin, moved: { path:
   } catch (e) {
     return [`No redirect was added. ${messageOf(e)}`]
   }
-  for (const { path, url } of moved) {
+  for (const { path, url, redirect } of moved) {
     try {
       const now = store.get(path)?.permalink
       const file = app.vault.getFileByPath(path)

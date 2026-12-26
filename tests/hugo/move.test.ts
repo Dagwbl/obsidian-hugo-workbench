@@ -76,3 +76,36 @@ it.each([
     }
   }
 }, 30000)
+
+it('old addresses lead to the pages of a renamed collection, its own included', async () => {
+  const text = (title: string, extra = '') => `---\ntitle: ${title}\ndate: 2025-01-02\n${extra}---\nhi\n`
+  const root = await tempDir({
+    'hugo.yaml': `baseURL: https://h.io/sub/\n${LANGUAGES}`, 'layouts/_default/single.html': 'PAGE', 'layouts/_default/list.html': 'PAGE', 'layouts/index.html': 'home',
+    'content/posts/_index.md': text('Posts'), 'content/posts/trips/_index.md': text('Trips'), 'content/posts/trips/_index.zh.md': text('旅行'),
+    'content/posts/trips/far/_index.md': text('Far'), 'content/posts/trips/far/a.md': text('A', 'aliases: ["../old/"]\n'), 'content/posts/trips/b/index.zh.md': text('B'),
+  })
+  const binary = await findHugo('') ?? ''
+  const cli = new HugoCli(binary, root)
+  const site = await cli.site()
+  const listed = async () => new Map((await cli.list()).map((row) => [row.path.normalize('NFC'), row.permalink]))
+  const before = await listed()
+  const renames = [{ from: 'content/posts/trips', to: 'content/travel' }]
+  await rename(join(root, renames[0]!.from), join(root, renames[0]!.to))
+  const after = await listed()
+  const moved = [...before.keys()].filter((path) => path.startsWith('content/posts/trips/'))
+  expect(moved).toHaveLength(5)
+  for (const path of moved) {
+    const file = join(root, renamed(path, renames))
+    const source = await readFile(file, 'utf8')
+    const aliases = (getField(parseFrontMatter(source).data, 'aliases') ?? []) as string[]
+    await writeFile(file, setFrontMatterList(source, 'aliases', aliasesAfterMove(aliases, before.get(path)!, after.get(renamed(path, renames))!, true, site)))
+  }
+  await promisify(execFile)(binary, ['--destination', 'public'], { cwd: root })
+  const html = (url: string) => readFile(join(root, 'public', new URL(url).pathname.replace('/sub/', '/'), 'index.html'), 'utf8')
+  for (const path of moved) {
+    const now = after.get(renamed(path, renames))!
+    expect(await html(now), now).toMatch(/^PAGE/)
+    expect(await html(before.get(path)!), path).toContain(now)
+  }
+  expect(await html('https://h.io/sub/posts/trips/old/')).toContain(after.get('content/travel/far/a.md'))
+}, 30000)

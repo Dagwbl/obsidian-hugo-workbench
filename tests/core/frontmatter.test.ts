@@ -201,3 +201,9 @@ describe('setFrontMatterList', () => {
     }
   })
 })
+
+it('writes numbers as numbers', () => {
+  expect(setFrontMatterValue('---\ntitle: A\nweight: 5 # low\n---\nx', 'weight', 20)).toBe('---\ntitle: A\nweight: 20 # low\n---\nx')
+  expect(setFrontMatterValue('---\nweight: "5"\n---\n', 'weight', -3)).toBe('---\nweight: -3\n---\n')
+  expect(setFrontMatterValue('+++\ntitle = "A"\n[params]\nx = 1\n+++\n', 'weight', 20)).toBe('+++\ntitle = "A"\nweight = 20\n[params]\nx = 1\n+++\n')
+})

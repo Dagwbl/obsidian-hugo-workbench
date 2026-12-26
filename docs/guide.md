@@ -45,12 +45,17 @@ A warning sign marks a folder that Hugo gives no page, although its neighbours h
 
 In the list of collections on the home page:
 
-- **Right-click a collection** to start a post or a collection in it, to edit or create its page, to show it in the file explorer, or to open and close everything in it. Right-click **All pages** to open or close the whole list.
+- **Right-click a collection** to start a post or a collection in it, to edit or create its page, to rename or move it, to show it in the file explorer, or to open and close everything in it. Right-click **All pages** to open or close the whole list.
 - **Drag a post** from the list onto a collection to move it there. You see the new address and confirm before anything moves. Wait over a closed collection to open it. This needs a computer, as moving does.
+- **Drag a collection** between its neighbours to change the order, or onto another collection to move it there. Alt+Up and Alt+Down (Option on a Mac) change the order too.
 - **The arrow keys** go up and down, open and close, as in the file explorer.
 - With 25 collections or more, a field to find one by its title or folder name appears.
 
 ![Moving a post: old and new addresses, and the redirect](images/move.png)
+
+**The order** is saved as `weight` in the `_index.md` of the collection, in every language. When there is no number free between two neighbours, they are numbered again: you see which files change and confirm first. A collection without a page has nowhere to save its place, so it stays behind the others.
+
+**Renaming or moving a collection** renames its folder with everything in it. Every published post and collection page in it gets a redirect from its old address. The folder of a post type and other settings of this plugin follow. Your Hugo settings, menus, layouts and archetypes do not, and you are told when that matters. The title is separate: edit the page of the collection to change it.
 
 **Moving a post** takes its translations and its files along. The old address is added to the post's `aliases`, which is how Hugo makes redirects. This uses the addresses Hugo reports before and after the move, so it works with any `permalinks` setting. If another page points to the old file with a `ref` shortcode and the site stops building, you are told at once. Moving a file in Obsidian's own file list does not add a redirect.
 
