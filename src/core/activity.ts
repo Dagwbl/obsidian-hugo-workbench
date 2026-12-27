@@ -14,7 +14,7 @@ export function withoutTranslations(pages: PageEntry[]): PageEntry[] {
 }
 
 /** Weeks as columns, oldest first, ending with today. Days still to come are null. `weekStart`: 0 is Sunday. */
-export function activityWeeks(pages: PageEntry[], today: string, weekStart: number, weeks = 53): (ActivityDay | null)[][] {
+export function activityWeeks(pages: PageEntry[], today: string, weekStart: number, weeks: number): (ActivityDay | null)[][] {
   const counts = new Map<string, number>()
   for (const { date } of withoutTranslations(pages)) if (date) counts.set(date, (counts.get(date) ?? 0) + 1)
   const end = toTime(today)

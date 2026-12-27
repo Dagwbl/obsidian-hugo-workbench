@@ -45,7 +45,7 @@ type Option = [value: string, label: string]
 type SelectKey = Exclude<keyof PageFilter, 'terms'>
 interface SelectField { key: SelectKey; el: HTMLSelectElement; options: () => Option[]; multilingual: boolean; signature: string }
 
-/** Where the day starts: new posts, a year of activity, and every page of the site. */
+/** Where the day starts: new posts, recent activity, and every page of the site. */
 export class HomeView extends ItemView {
   private inputs: { key: 'text' | 'from' | 'to'; el: HTMLInputElement }[] = []
   private selects: SelectField[] = []
@@ -97,7 +97,7 @@ export class HomeView extends ItemView {
     this.contentEl.addClass('hwb-home')
     this.splitEl = this.contentEl.createDiv({ cls: 'hwb-split' })
     this.columnEl = this.splitEl.createEl('aside', { cls: 'hwb-column' })
-    nameArea(this.columnEl, 'Categories and tags')
+    nameArea(this.columnEl, 'Activity, categories and tags')
     this.mainEl = this.splitEl.createDiv({ cls: 'hwb-main' })
     this.barEl = this.mainEl.createDiv({ cls: 'hwb-bar' })
     this.updateProblem = renderProblem(this.mainEl, this.plugin)
@@ -122,7 +122,7 @@ export class HomeView extends ItemView {
 
     // The names of the columns stay in view below the toolbar, which can take several lines.
     this.resizes = new ResizeObserver((entries) => {
-      if (entries.some((e) => e.target === this.activity.el)) this.activity.showToday()
+      if (entries.some((e) => e.target === this.activity.el)) this.activity.fit()
       if (entries.some((e) => e.target === this.contentEl)) this.arrange()
       this.mainEl.setCssProps({ '--hwb-list-bar-height': `${this.toolbar.offsetHeight}px` })
     })
@@ -236,7 +236,7 @@ export class HomeView extends ItemView {
     const bar = this.toolbar.createDiv({ cls: 'hwb-filters', attr: { role: 'search' } })
     const languages = () => store.site.languages.map((l): Option => [l.key, l.label || l.key])
 
-    this.columnButton = iconButton(bar, 'panel-left', 'Categories and tags', () => {
+    this.columnButton = iconButton(bar, 'panel-left', 'Activity, categories and tags', () => {
       this.plugin.settings.termsColumn = !this.plugin.settings.termsColumn
       void this.plugin.saveSettings()
       this.arrange()
@@ -320,7 +320,7 @@ export class HomeView extends ItemView {
     this.setFilter({ terms: now.length ? { ...others, [group]: now } : others })
   }
 
-  /** Puts the terms in a column of their own or, without the room or the wish for one, with the other filters. */
+  /** Puts the chart and the terms in a column of their own. Without one, the terms go with the other filters. */
   private arrange() {
     const width = this.contentEl.clientWidth
     if (!width) return
@@ -330,6 +330,10 @@ export class HomeView extends ItemView {
     if (this.termsEl.parentElement !== home) home.appendChild(this.termsEl)
     this.termsEl.toggle(this.hasTerms)
     this.columnEl.toggle(column)
+    // Without the room for a column the chart goes above the list. Hiding the column hides the chart too.
+    if (column && this.activity.el.parentElement !== this.columnEl) this.columnEl.prepend(this.activity.el)
+    else if (!roomy && this.activity.el.parentElement !== this.mainEl) this.mainEl.insertBefore(this.activity.el, this.toolbar)
+    this.activity.el.toggle(column || !roomy)
     this.columnButton.toggle(roomy)
     this.columnButton.setAttribute('aria-expanded', String(column))
     this.splitEl.toggleClass('is-stacked', width - (column ? COLUMN_WIDTH : 0) < BESIDE_FROM)
@@ -433,8 +437,8 @@ export class HomeView extends ItemView {
       this.shown = 0
       this.showMore(keep)
     })
-    // From the first row, but without pulling the chart back into view.
-    this.mainEl.scrollTop = fromTop ? Math.min(scrollTop, this.activityEnd) : scrollTop
+    // From the first row, but without pulling what is above the list back into view.
+    this.mainEl.scrollTop = fromTop ? Math.min(scrollTop, this.listStart) : scrollTop
   }
 
   /** How many filters are on behind their button. */
@@ -446,9 +450,9 @@ export class HomeView extends ItemView {
   }
 
   /** How far down the toolbar starts, also while it sticks to the top. */
-  private get activityEnd() {
-    const { el } = this.activity
-    return el.offsetTop + el.offsetHeight
+  private get listStart() {
+    const above = [...this.mainEl.children].slice(0, this.mainEl.indexOf(this.toolbar)) as HTMLElement[]
+    return Math.max(...above.map((el) => el.offsetTop + el.offsetHeight))
   }
 
   /** The page of the collection itself: its description, its languages and how to edit it. */

@@ -27,7 +27,7 @@
 
 </div>
 
-![The home page: categories, series and tags on the left, the list of posts under a year of activity, and the details of one post on the right](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/home.png)
+![The home page: recent activity, categories, series and tags on the left, the list of posts, and the details of one post on the right](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/home.png)
 
 > [!NOTE]
 > **You need Hugo 0.140 or later and Obsidian 1.7.2 or later.** Phones and tablets have no Hugo or Git, so there you can write and organize, but not preview, move posts or publish. Publishing also needs Git, with a branch that is connected to a remote and pushes without asking for a password.
@@ -42,7 +42,7 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 
 | Feature | Description |
 | --- | --- |
-| **Home page** | Start a post, preview or publish the site, and see every post in one list, under a year of activity. It can open by itself when Obsidian starts. |
+| **Home page** | Start a post, preview or publish the site, and see your recent activity and every post in one list. It can open by itself when Obsidian starts. |
 | **Filters** | Narrow the list by text, status (draft, scheduled, published, expired), category, series, tags, day, language or missing translation. |
 | **Post types** | Give your diary, notes or recipes their own button and command, with their own folder, filename and archetype. |
 | **Quick entries** | Add a timed line to today's diary without looking for the file. It is created if it does not exist. |
