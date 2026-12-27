@@ -246,7 +246,6 @@ export default class HugoWorkbenchPlugin extends Plugin {
   }
 
   private async openSidebar() {
-    const { view } = await this.app.workspace.ensureSideLeaf(SIDEBAR_VIEW, 'right', { active: true, reveal: true })
-    if (view instanceof SidebarView) view.showDetails()
+    await this.app.workspace.ensureSideLeaf(SIDEBAR_VIEW, 'right', { active: true, reveal: true })
   }
 }

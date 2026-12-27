@@ -100,10 +100,10 @@ export class InsertPanel extends Component {
   private shortcodes: Shortcode[] = []
   private readonly refresh = debounce(() => void this.update(), 300)
 
-  constructor(readonly el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin) {
+  constructor(el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin) {
     super()
     el.addClass('hwb-insert')
-    this.search = el.createEl('input', { type: 'search', placeholder: 'Insert a shortcode', attr: { 'aria-label': 'Find a shortcode', spellcheck: 'false' } })
+    this.search = el.createEl('input', { type: 'search', placeholder: 'Insert a shortcode…', attr: { 'aria-label': 'Find a shortcode', spellcheck: 'false' } })
     this.search.addEventListener('input', () => this.render())
     this.search.addEventListener('keydown', (evt) => {
       if (evt.isComposing) return
@@ -151,16 +151,18 @@ export class InsertPanel extends Component {
       this.listEl.empty()
       if (!shown.length) this.listEl.createDiv({ cls: 'hwb-hint', text: 'No shortcode has this name.' })
       let last = ''
+      let group = searching ? this.listEl.createDiv({ cls: 'hwb-shortcodes' }) : null
       for (const shortcode of shown) {
         // The best match comes first when searching, whoever made it.
         const source = sourceOf(shortcode)
-        if (!searching && source !== last) {
+        if (!group || (!searching && source !== last)) {
           last = source
           this.listEl.createDiv({ cls: 'hwb-filter-label', text: source })
+          group = this.listEl.createDiv({ cls: 'hwb-shortcodes' })
         }
-        const button = this.listEl.createEl('button', { cls: 'hwb-shortcode', attr: { type: 'button', 'data-focus-key': shortcode.name } })
-        button.createSpan({ cls: 'hwb-shortcode-name', text: shortcode.name })
-        button.createSpan({ cls: 'hwb-shortcode-takes', text: describeShortcode(shortcode) })
+        const takes = describeShortcode(shortcode)
+        const button = group.createEl('button', { cls: 'hwb-shortcode-button', text: shortcode.name, attr: { type: 'button', 'data-focus-key': shortcode.name } })
+        if (takes) button.setAttribute('aria-label', `${shortcode.name}: ${takes}`)
         // Keeps the cursor and the selection of the note in sight.
         button.addEventListener('mousedown', (evt) => evt.preventDefault())
         button.addEventListener('click', () => this.insert(shortcode))

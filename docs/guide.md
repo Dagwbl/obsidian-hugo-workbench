@@ -68,7 +68,7 @@ In Obsidian's file explorer, **right-click a folder** of your site for **New pos
 
 Type `{{<` in a post to see the shortcodes of your site, its theme and modules, and Hugo itself. Keep typing to find one, and press Enter. `{{%` works too, and is kept: use it when Hugo has to read the text inside as Markdown and the shortcode does not do that itself. A space inside a shortcode offers the parameters that it does not have yet.
 
-The right sidebar has the same list. A click inserts at the cursor. If you selected text, a shortcode that takes text goes around it, and for any other the selection becomes the first parameter. The details of the post are folded up below.
+The right sidebar has the same shortcodes, below the details of the post. Point at one to see what it takes. A click inserts at the cursor. If you selected text, a shortcode that takes text goes around it, and for any other the selection becomes the first parameter.
 
 - Hugo has no description of a shortcode, so the plugin reads its template for `.Get` and `.Inner`. Parameters that a template passes on to a partial are not seen.
 - The first three parameters are filled in. Delete those that you do not need: some templates do not expect an empty one.
