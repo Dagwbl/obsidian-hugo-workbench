@@ -120,9 +120,8 @@ export class PostDetails extends Component {
       notice.createSpan({ cls: 'hwb-notice-text', text: locked })
     }
 
-    const actions = this.el.createDiv({ cls: 'hwb-post-actions' })
-    this.renderDraft(actions, page, !!locked)
     if (ON_COMPUTER) {
+      const actions = this.el.createDiv({ cls: 'hwb-buttons' })
       labelButton(actions, 'monitor-play', 'Preview', () => void this.plugin.openPreview(page.path)).dataset.focusKey = 'preview'
       labelButton(actions, 'upload', 'Publish…', () => new PublishModal(this.plugin, page.path).open()).dataset.focusKey = 'publish'
     }
@@ -136,6 +135,7 @@ export class PostDetails extends Component {
     // Not for a Markdown file that is part of another post.
     if (this.plugin.store.content.pages.some((p) => p.path === page.path)) this.renderCollection(page)
     if (this.plugin.store.site.languages.length > 1) renderLanguageChips(this.row('Languages'), this.plugin, page)
+    this.renderDraft(page, !!locked)
   }
 
   private rows!: HTMLElement
@@ -157,13 +157,10 @@ export class PostDetails extends Component {
     if (ON_COMPUTER) iconButton(row, 'folder-input', 'Move to another collection', () => new MovePostModal(this.plugin, page).open()).dataset.focusKey = 'move'
   }
 
-  private renderDraft(parent: HTMLElement, page: PageEntry, locked: boolean) {
-    const el = parent.createDiv({ cls: 'hwb-draft' })
-    const toggle = new ToggleComponent(el).setValue(page.draft).setDisabled(locked)
+  private renderDraft(page: PageEntry, locked: boolean) {
+    const toggle = new ToggleComponent(this.row('Draft')).setValue(page.draft).setDisabled(locked)
     toggle.toggleEl.setAttribute('aria-label', 'Draft')
     toggle.toggleEl.dataset.focusKey = 'draft'
-    const label = el.createSpan({ text: 'Draft', attr: { 'aria-hidden': 'true' } })
-    label.addEventListener('click', () => { if (!locked) toggle.onClick() })
     toggle.onChange((draft) => {
       // Refreshing after a failure puts the switch back to what the file says.
       void editValue(this.app, page.path, 'draft', draft).then((saved) => { if (!saved) this.refresh() })
