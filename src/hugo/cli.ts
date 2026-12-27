@@ -82,10 +82,10 @@ export function finalError(stdout: string): string {
 /** The oldest version the tests pass with. */
 export const OLDEST_HUGO = '0.140'
 
-/** Whether this output of "hugo version" is older than what we test with. Unknown versions, such as own builds, are not. */
-export function isOldHugo(version: string): boolean {
+/** Whether this output of "hugo version" is older than another version, by default the oldest that we test with. Unknown versions, such as own builds, are not. */
+export function isOldHugo(version: string, oldest = OLDEST_HUGO): boolean {
   const [, major, minor] = /\bv(\d+)\.(\d+)/.exec(version) ?? []
-  const [oldMajor, oldMinor] = OLDEST_HUGO.split('.').map(Number) as [number, number]
+  const [oldMajor, oldMinor] = oldest.split('.').map(Number) as [number, number]
   return !!major && (+major < oldMajor || (+major === oldMajor && +minor! < oldMinor))
 }
 

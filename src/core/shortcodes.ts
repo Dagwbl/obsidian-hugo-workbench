@@ -12,23 +12,25 @@ export interface Shortcode {
   hint?: string
   /** It has text between an opening and a closing tag. Hugo refuses the page when that does not match the template. */
   inner: boolean
+  /** The first version of Hugo that has it, when that is not all we support. An older one stops the build over it. */
+  since?: string
 }
 
 const own = (name: string, params: string[], inner = false): Shortcode => ({ name, from: 'hugo', params, positional: 0, inner })
 const byPosition = (name: string, hint: string, inner = false): Shortcode => ({ name, from: 'hugo', params: [], positional: 1, hint, inner })
 
-/** Those that come with every Hugo we support. Deprecated ones are left out. */
+/** Those that come with Hugo. Deprecated ones are left out. */
 export const HUGO_SHORTCODES: Shortcode[] = [
   own('details', ['summary'], true),
   own('figure', ['src', 'alt', 'caption', 'title', 'link', 'target', 'rel', 'width', 'height', 'loading', 'class', 'attr', 'attrlink']),
   byPosition('highlight', 'language', true),
   byPosition('instagram', 'post ID'),
   byPosition('param', 'name'),
-  own('qr', [], true),
+  { ...own('qr', [], true), since: '0.141' },
   byPosition('ref', 'page'),
   byPosition('relref', 'page'),
   byPosition('vimeo', 'video ID'),
-  own('x', ['user', 'id']),
+  { ...own('x', ['user', 'id']), since: '0.141' },
   byPosition('youtube', 'video ID'),
 ]
 

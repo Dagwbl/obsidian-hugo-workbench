@@ -198,8 +198,10 @@ export class PageStore extends Component {
 
   private async readShortcodes(): Promise<Shortcode[]> {
     const { adapter } = this.plugin.app.vault
+    const { version } = this
+    const hugoOwn = HUGO_SHORTCODES.filter(({ since }) => !since || !version || !isOldHugo(version, since))
     const mounts = await this.cli?.mounts().then(parseMounts).catch(() => null)
-    if (mounts) return combineShortcodes(await findShortcodes(diskFiles, mounts), HUGO_SHORTCODES)
+    if (mounts) return combineShortcodes(await findShortcodes(diskFiles, mounts), hugoOwn)
     // Without Hugo, take the usual folders.
     const { paths } = this
     const root = paths ? paths.siteRoot.replaceAll('\\', '/') : this.siteFolder
@@ -207,7 +209,7 @@ export class PageStore extends Component {
     const source = paths ? diskFiles : { list: (folder: string) => adapter.list(folder), read: (path: string) => adapter.read(path) }
     const themes = await source.list(inSite('themes')).then(({ folders }) => folders, () => [])
     const folders: TemplateFolder[] = [{ folder: inSite('layouts'), target: 'layouts', from: 'site' }, ...themes.map((theme) => ({ folder: `${theme}/layouts`, target: 'layouts', from: 'theme' as const, module: theme.slice(theme.lastIndexOf('/') + 1) }))]
-    return combineShortcodes(await findShortcodes(source, folders), HUGO_SHORTCODES)
+    return combineShortcodes(await findShortcodes(source, folders), hugoOwn)
   }
 
   private async runList() {
