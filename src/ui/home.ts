@@ -14,6 +14,7 @@ import { giveFolder, MovePostModal } from './move'
 import { NewCollectionModal } from './new-collection'
 import { NewPostModal } from './new-post'
 import { PostDetails } from './post-details'
+import { PostText } from './post-text'
 import { AddEntryModal, startPost } from './post-type'
 import { PublishModal } from './publish'
 import { EMPTY_FILTER } from './settings'
@@ -97,7 +98,7 @@ export class HomeView extends ItemView {
     this.contentEl.addClass('hwb-home')
     this.splitEl = this.contentEl.createDiv({ cls: 'hwb-split' })
     this.columnEl = this.splitEl.createEl('aside', { cls: 'hwb-column' })
-    nameArea(this.columnEl, 'Activity, categories and tags')
+    nameArea(this.columnEl, 'Calendar, categories and tags')
     this.mainEl = this.splitEl.createDiv({ cls: 'hwb-main' })
     this.barEl = this.mainEl.createDiv({ cls: 'hwb-bar' })
     this.updateProblem = renderProblem(this.mainEl, this.plugin)
@@ -151,7 +152,9 @@ export class HomeView extends ItemView {
     this.detailsEl = this.splitEl.createEl('aside', { cls: 'hwb-home-details' })
     nameArea(this.detailsEl, 'Post details')
     iconButton(this.detailsEl, 'x', 'Close details', () => this.closeDetails()).addClass('hwb-details-close')
-    this.details = this.addChild(new PostDetails(this.detailsEl.createDiv(), this.plugin, () => this.selected))
+    const detailsEl = this.detailsEl.createDiv()
+    const text = this.addChild(new PostText(this.detailsEl.createDiv(), this.app))
+    this.details = this.addChild(new PostDetails(detailsEl, this.plugin, () => this.selected, (page, source) => text.show(page, source)))
     this.detailsEl.addEventListener('keydown', (evt) => { if (evt.key === 'Escape' && !evt.defaultPrevented) this.closeDetails() })
     this.detailsEl.hide()
   }
@@ -223,8 +226,13 @@ export class HomeView extends ItemView {
       }
       if (!ON_COMPUTER) return
       const actions = this.barEl.createDiv({ cls: 'hwb-actions' })
-      labelButton(actions, 'monitor-play', 'Preview', () => void plugin.openPreview()).dataset.focusKey = 'preview'
-      labelButton(actions, 'upload', 'Publish…', () => new PublishModal(plugin).open()).dataset.focusKey = 'publish'
+      // Only icons when there is little room.
+      const preview = labelButton(actions, 'monitor-play', 'Preview', () => void plugin.openPreview())
+      const publish = labelButton(actions, 'upload', 'Publish…', () => new PublishModal(plugin).open())
+      preview.dataset.focusKey = 'preview'
+      publish.dataset.focusKey = 'publish'
+      preview.setAttribute('aria-label', 'Preview the site')
+      publish.setAttribute('aria-label', 'Publish the site')
     })
   }
 
@@ -236,7 +244,7 @@ export class HomeView extends ItemView {
     const bar = this.toolbar.createDiv({ cls: 'hwb-filters', attr: { role: 'search' } })
     const languages = () => store.site.languages.map((l): Option => [l.key, l.label || l.key])
 
-    this.columnButton = iconButton(bar, 'panel-left', 'Activity, categories and tags', () => {
+    this.columnButton = iconButton(bar, 'panel-left', 'Calendar, categories and tags', () => {
       this.plugin.settings.termsColumn = !this.plugin.settings.termsColumn
       void this.plugin.saveSettings()
       this.arrange()
@@ -425,6 +433,7 @@ export class HomeView extends ItemView {
     this.clearButton.toggle(filtered)
 
     this.table.toggle(this.results.length > 0)
+    this.table.toggleClass('is-translating', this.filter.missingLanguage !== '')
     this.emptyEl.toggle(this.results.length === 0)
     this.emptyEl.setText(!store.ready ? 'Reading pages…'
       : all.length ? 'No pages match these filters.'

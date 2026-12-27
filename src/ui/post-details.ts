@@ -31,8 +31,8 @@ export class PostDetails extends Component {
   /** Waits a little so that a click which also ends a slug edit still lands on its button. */
   readonly refresh = debounce(() => void this.update(), 150)
 
-  /** `current` names the post to show, or null for none. `onShown` hears what is on screen. */
-  constructor(private readonly el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin, private readonly current: () => string | null, private readonly onShown: (page: PageEntry | null) => void = () => {}) {
+  /** `current` names the post to show, or null for none. `onShown` hears what is on screen, and its file's text. */
+  constructor(private readonly el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin, private readonly current: () => string | null, private readonly onShown: (page: PageEntry | null, text: string) => void = () => {}) {
     super()
     this.app = plugin.app
     el.addClass('hwb-details')
@@ -80,6 +80,7 @@ export class PostDetails extends Component {
     this.refreshSkipped = false
     this.rendering = true
     try { keepFocus(this.el, () => this.render(page, fm, problems)) } finally { this.rendering = false }
+    this.onShown(page, text)
   }
 
   /** Removing a focused field fires its blur event, which must not start another render. */
@@ -97,7 +98,7 @@ export class PostDetails extends Component {
     this.slugInput = null
     this.el.empty()
     this.el.createDiv({ cls: 'hwb-empty', text: message })
-    this.onShown(null)
+    this.onShown(null, '')
   }
 
   private render(page: PageEntry, fm: ParsedFrontMatter, problems: ContentProblem[]) {
@@ -127,7 +128,6 @@ export class PostDetails extends Component {
     }
 
     this.renderChecks(page, fm, problems)
-    this.onShown(page)
 
     this.rows = this.el.createDiv({ cls: 'hwb-rows' })
     if (ON_COMPUTER) this.renderUrl(page)

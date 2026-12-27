@@ -30,7 +30,7 @@ export function iconButton(parent: HTMLElement, icon: string, label: string, onC
 export function labelButton(parent: HTMLElement, icon: string, text: string, onClick: (evt: MouseEvent) => void, cls = ''): HTMLButtonElement {
   const button = parent.createEl('button', { cls: `hwb-label-button ${cls}`.trim(), attr: { type: 'button' } })
   setIcon(button.createSpan({ cls: 'hwb-button-icon', attr: { 'aria-hidden': 'true' } }), icon)
-  button.createSpan({ text })
+  button.createSpan({ cls: 'hwb-button-text', text })
   button.addEventListener('click', onClick)
   return button
 }
