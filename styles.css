@@ -29,7 +29,7 @@ button.hwb-label-button:not(.mod-cta) .hwb-button-icon { color: var(--text-muted
 .hwb-icon-button:disabled { opacity: 0.4; pointer-events: none; }
 
 .hwb-home :is(button, a, input, select):focus-visible,
-.hwb-details :is(button, a, input, summary):focus-visible,
+:is(.hwb-details, .hwb-sidebar) :is(button, a, input, summary):focus-visible,
 .hwb-preview :is(button, pre):focus-visible {
   outline: 2px solid var(--background-modifier-border-focus);
   outline-offset: 1px;
@@ -205,6 +205,24 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
 @container (max-width: 320px) {
   .hwb-table .hwb-languages .hwb-chips { flex-wrap: wrap; }
 }
+
+/* Shortcodes, in the sidebar and while typing */
+.hwb-insert { display: flex; flex-direction: column; gap: var(--size-4-2); margin-bottom: var(--size-4-3); font-size: var(--font-ui-small); }
+.hwb-insert input { width: 100%; }
+.hwb-insert-list { max-height: 45vh; overflow-y: auto; }
+.hwb-insert-list .hwb-filter-label:not(:first-child) { margin-top: var(--size-4-3); }
+.hwb-shortcode { display: flex; align-items: baseline; gap: var(--size-4-2); }
+.hwb-insert-list button.hwb-shortcode { justify-content: flex-start; width: 100%; height: auto; padding: var(--size-4-1) var(--size-4-2); background: transparent; box-shadow: none; font-size: inherit; text-align: start; }
+.hwb-insert-list button.hwb-shortcode:hover { background: var(--background-modifier-hover); }
+.hwb-shortcode-name { flex: none; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.hwb-shortcode-takes { flex: 1; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: var(--font-ui-smaller); text-overflow: ellipsis; white-space: nowrap; }
+.hwb-fold { border-top: var(--border-width) solid var(--background-modifier-border); }
+.hwb-fold > summary { display: flex; align-items: center; gap: var(--size-4-2); padding: var(--size-4-3) 0; font-size: var(--font-ui-small); font-weight: var(--font-medium); cursor: pointer; }
+.hwb-fold > summary::-webkit-details-marker { display: none; }
+.hwb-fold > summary::before { content: ''; width: 6px; height: 6px; margin: 0 var(--size-2-1); border: solid currentcolor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.hwb-fold[open] > summary::before { transform: rotate(45deg); }
+.hwb-fold-news { display: flex; align-items: center; gap: var(--size-4-2); margin-inline-start: auto; font-weight: var(--font-normal); }
+.hwb-fold-problems { color: var(--text-warning); font-size: var(--font-ui-smaller); }
 
 /* Details of a post, in the sidebar and on the home page */
 .hwb-details { font-size: var(--font-ui-small); }

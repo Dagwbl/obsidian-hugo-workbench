@@ -64,6 +64,17 @@ In Obsidian's file explorer, **right-click a folder** of your site for **New pos
 
 **Moving a post** takes its translations and its files along. The old address is added to the post's `aliases`, which is how Hugo makes redirects. This uses the addresses Hugo reports before and after the move, so it works with any `permalinks` setting. If another page points to the old file with a `ref` shortcode and the site stops building, you are told at once. Dragging or renaming a file or folder in Obsidian's file explorer does not add a redirect.
 
+## Shortcodes
+
+Type `{{<` in a post to see the shortcodes of your site, its theme and modules, and Hugo itself. Keep typing to find one, and press Enter. `{{%` works too, and is kept: use it when Hugo has to read the text inside as Markdown and the shortcode does not do that itself. A space inside a shortcode offers the parameters that it does not have yet.
+
+The right sidebar has the same list. A click inserts at the cursor. If you selected text, a shortcode that takes text goes around it, and for any other the selection becomes the first parameter. The details of the post are folded up below.
+
+- Hugo has no description of a shortcode, so the plugin reads its template for `.Get` and `.Inner`. Parameters that a template passes on to a partial are not seen.
+- The first three parameters are filled in. Delete those that you do not need: some templates do not expect an empty one.
+- On a phone, modules that are not in the `themes` folder of your vault are left out.
+- Hugo's deprecated shortcodes, such as `gist` and `twitter`, are not offered.
+
 ## Folder notes
 
 Turn on **Open folder notes** in the settings, and a click on a folder in Obsidian's file explorer opens the note of that folder. This replaces a separate folder note plugin, so turn that one off first: with both on, they compete for the same click.

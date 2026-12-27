@@ -32,8 +32,9 @@ export class PostDetails extends Component {
   /** Waits a little so that a click which also ends a slug edit still lands on its button. */
   readonly refresh = debounce(() => void this.update(), 150)
 
-  /** `current` names the post to show, or null for none. */
-  constructor(private readonly el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin, private readonly current: () => string | null) {
+  /** `current` names the post to show, or null for none. `onShown` hears what is on screen and how much of it needs a look. */
+  constructor(private readonly el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin, private readonly current: () => string | null,
+    private readonly onShown: (page: PageEntry | null, problems: number) => void = () => {}) {
     super()
     this.app = plugin.app
     el.addClass('hwb-details')
@@ -98,6 +99,7 @@ export class PostDetails extends Component {
     this.slugInput = null
     this.el.empty()
     this.el.createDiv({ cls: 'hwb-empty', text: message })
+    this.onShown(null, 0)
   }
 
   private render(page: PageEntry, fm: ParsedFrontMatter, problems: ContentProblem[]) {
@@ -124,7 +126,8 @@ export class PostDetails extends Component {
       labelButton(buttons, 'upload', 'Publish…', () => new PublishModal(this.plugin, page.path).open()).dataset.focusKey = 'publish'
     }
 
-    this.renderChecks(fm, problems.length)
+    const failed = this.renderChecks(fm, problems.length)
+    this.onShown(page, failed + problems.length)
     if (problems.length) this.renderContent(page, problems)
     this.renderDraft(page, !!locked)
     this.renderSlug(page, fm, !!locked)
@@ -251,17 +254,17 @@ export class PostDetails extends Component {
   /** Whether the checks that passed are unfolded. */
   private showPassed = false
 
-  /** What needs a look comes first. What is fine takes one line. */
-  private renderChecks(fm: ParsedFrontMatter, elsewhere: number) {
+  /** What needs a look comes first. What is fine takes one line. Returns how many need one. */
+  private renderChecks(fm: ParsedFrontMatter, elsewhere: number): number {
     const { requiredFields, titleMax, descriptionMax } = this.plugin.settings
     const results = checkPage(fm, { requiredFields, titleMax, descriptionMax })
       .sort((a, b) => CHECK_ORDER.indexOf(a.level) - CHECK_ORDER.indexOf(b.level))
     const passed = results.filter((r) => r.level === 'ok')
     const failed = results.filter((r) => r.level !== 'ok')
-    if (!results.length) return
+    if (!results.length) return 0
     const section = this.section('Checks')
     if (failed.length) this.renderResults(section, failed)
-    if (!passed.length) return
+    if (!passed.length) return failed.length
     const details = section.createEl('details', { cls: 'hwb-passed' })
     details.open = this.showPassed
     details.addEventListener('toggle', () => { this.showPassed = details.open })
@@ -269,6 +272,7 @@ export class PostDetails extends Component {
     setIcon(summary.createSpan({ cls: 'hwb-check-icon', attr: { 'aria-hidden': 'true' } }), 'check')
     summary.createSpan({ text: failed.length || elsewhere ? `${passed.length} passed` : 'Everything looks good' })
     this.renderResults(details, passed)
+    return failed.length
   }
 
   private renderResults(parent: HTMLElement, results: CheckResult[]) {

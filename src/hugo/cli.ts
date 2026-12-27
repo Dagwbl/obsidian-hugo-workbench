@@ -107,6 +107,9 @@ export class HugoCli {
     return { ...site, renders: { ...site.renders, links: site.renders?.links || hooks.link, callouts: hooks.blockquote } }
   }
 
+  /** Where the site and its themes keep their files, as Hugo prints it. */
+  mounts(): Promise<string> { return this.run(['config', 'mounts']) }
+
   async list(): Promise<HugoListRow[]> {
     return parseHugoList(await this.run(['list', 'all']))
   }

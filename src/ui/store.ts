@@ -1,10 +1,14 @@
 import { Component, FileSystemAdapter, TFile } from 'obsidian'
 import type { TAbstractFile } from 'obsidian'
 import { splitContent } from '../core/collections'
+import { combineShortcodes, HUGO_SHORTCODES } from '../core/shortcodes'
+import type { Shortcode } from '../core/shortcodes'
 import { parseFrontMatter } from '../core/frontmatter'
 import { buildPage, inContent, pageDates, translationStatus } from '../core/pages'
 import { findHugo, HugoCli, isOldHugo, OLDEST_HUGO } from '../hugo/cli'
 import { readSite } from '../hugo/config-file'
+import { diskFiles, findShortcodes, parseMounts } from '../hugo/shortcodes'
+import type { TemplateFolder } from '../hugo/shortcodes'
 import { findSite, SitePaths } from '../hugo/site-folder'
 import type HugoWorkbenchPlugin from '../main'
 import { node, ON_COMPUTER } from '../node'
@@ -132,6 +136,7 @@ export class PageStore extends Component {
   /** Reads the site settings, all pages and their addresses again. */
   async reload() {
     const generation = ++this.generation
+    this.shortcodeList = null
     const stale = () => generation !== this.generation
     // Asking Hugo takes a moment, so show files at once if the languages are known from last time.
     if (!this.ready && this.plugin.settings.lastSite) await this.scan(stale)
@@ -184,6 +189,25 @@ export class PageStore extends Component {
     if (!paths || !address) return false
     const places = ['static', 'assets', ...this.siteContentDirs].map((dir) => node.path.join(paths.siteRoot, dir, address))
     return (await Promise.all(places.map((place) => node.fs.promises.access(place).then(() => true, () => false)))).includes(true)
+  }
+
+  private shortcodeList: Promise<Shortcode[]> | null = null
+
+  /** Everything between {{< and >}} that this site knows. Read when first asked for, and again after a template changed. */
+  shortcodes(): Promise<Shortcode[]> { return this.shortcodeList ??= this.readShortcodes() }
+
+  private async readShortcodes(): Promise<Shortcode[]> {
+    const { adapter } = this.plugin.app.vault
+    const mounts = await this.cli?.mounts().then(parseMounts).catch(() => null)
+    if (mounts) return combineShortcodes(await findShortcodes(diskFiles, mounts), HUGO_SHORTCODES)
+    // Without Hugo, take the usual folders.
+    const { paths } = this
+    const root = paths ? paths.siteRoot.replaceAll('\\', '/') : this.siteFolder
+    const inSite = (path: string) => (root ? `${root}/${path}` : path)
+    const source = paths ? diskFiles : { list: (folder: string) => adapter.list(folder), read: (path: string) => adapter.read(path) }
+    const themes = await source.list(inSite('themes')).then(({ folders }) => folders, () => [])
+    const folders: TemplateFolder[] = [{ folder: inSite('layouts'), target: 'layouts', from: 'site' }, ...themes.map((theme) => ({ folder: `${theme}/layouts`, target: 'layouts', from: 'theme' as const, module: theme.slice(theme.lastIndexOf('/') + 1) }))]
+    return combineShortcodes(await findShortcodes(source, folders), HUGO_SHORTCODES)
   }
 
   private async runList() {
@@ -331,15 +355,23 @@ export class PageStore extends Component {
 
   private changed(file: TAbstractFile) {
     if (this.isConfig(file.path)) this.scheduleReload()
+    this.checkShortcodes(file.path)
     if (!(file instanceof TFile) || !this.isContent(file.path)) return
     void this.read(file).then((changed) => { if (changed) this.scheduleList() })
   }
 
   private removed(path: string) {
     if (this.isConfig(path)) this.scheduleReload()
+    this.checkShortcodes(path)
     const known = this.pages.has(path)
     this.forget(path)
     if (known) this.scheduleList()
+  }
+
+  private checkShortcodes(path: string) {
+    if (!/(?:^|\/)_?shortcodes\//.test(path)) return
+    this.shortcodeList = null
+    this.emit()
   }
 
   private forget(path: string) {
