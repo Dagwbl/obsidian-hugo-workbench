@@ -4,7 +4,7 @@ import type { Collection } from '../core/collections'
 import { inFolder, MAIN_SECTIONS } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
 import { NewCollectionModal } from './new-collection'
-import { keepFocus, labelButton } from './util'
+import { keepFocus, labelButton, nameArea } from './util'
 
 /** How many of the collections in this one get a button. The others are in the list. */
 const SHOWN = 8
@@ -30,7 +30,8 @@ export class CollectionPicker {
   private active = 0
 
   constructor(parent: HTMLElement, private readonly plugin: HugoWorkbenchPlugin, private readonly select: (folder: string) => void) {
-    const el = parent.createEl('nav', { cls: 'hwb-picker', attr: { 'aria-label': 'Collections' } })
+    const el = parent.createEl('nav', { cls: 'hwb-picker' })
+    nameArea(el, 'Collections')
     this.pathEl = el.createDiv({ cls: 'hwb-path' })
     this.lineEl = el.createDiv({ cls: 'hwb-picker-line' })
     this.panel = el.createDiv({ cls: 'hwb-picker-panel' })
@@ -38,7 +39,8 @@ export class CollectionPicker {
       cls: 'hwb-picker-search', type: 'search', placeholder: 'Find a collection',
       attr: { 'aria-label': 'Find a collection', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': this.listId, 'aria-autocomplete': 'list' },
     })
-    this.listEl = this.panel.createDiv({ cls: 'hwb-picker-list', attr: { role: 'listbox', id: this.listId, 'aria-label': 'Collections' } })
+    this.listEl = this.panel.createDiv({ cls: 'hwb-picker-list', attr: { role: 'listbox', id: this.listId } })
+    nameArea(this.listEl, 'Collections')
     labelButton(this.panel, 'folder-plus', 'New collection…', () => {
       const { filter } = plugin.settings
       const parentFolder = this.nodes.some((node) => node.folder === this.selected) ? this.selected : ''

@@ -1,4 +1,4 @@
-import { keepFocus } from './util'
+import { keepFocus, nameArea } from './util'
 
 /** How many terms are shown at first, the ones used most. */
 const FEW = 15
@@ -59,7 +59,8 @@ class TermList {
     this.el.createDiv({ cls: 'hwb-filter-label', text: label, attr: { 'aria-hidden': 'true' } })
     this.search = this.el.createEl('input', { cls: 'hwb-term-search', type: 'search', placeholder: `Find in ${name}`, attr: { 'aria-label': `Find in ${name}` } })
     this.search.addEventListener('input', () => { if (this.last) this.render(this.last) })
-    this.listEl = this.el.createDiv({ cls: 'hwb-term-list', attr: { role: 'group', 'aria-label': label } })
+    this.listEl = this.el.createDiv({ cls: 'hwb-term-list', attr: { role: 'group' } })
+    nameArea(this.listEl, label)
   }
 
   render(group: TermGroup) {

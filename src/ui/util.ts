@@ -50,6 +50,14 @@ export function keepFocus(container: HTMLElement, render: () => void) {
   if (key && container.win === activeWindow) container.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true })
 }
 
+let names = 0
+/** Names an area for screen readers. With aria-label, Obsidian would show the name as a tooltip all over it. */
+export function nameArea(area: HTMLElement, name: string) {
+  const id = `hwb-name-${++names}`
+  area.before(createSpan({ text: name, attr: { id, hidden: 'true' } }))
+  area.setAttribute('aria-labelledby', id)
+}
+
 export function showMenu(menu: Menu, button: HTMLElement, evt: MouseEvent) {
   // Keyboard clicks have no pointer position.
   if (evt.detail === 0) {

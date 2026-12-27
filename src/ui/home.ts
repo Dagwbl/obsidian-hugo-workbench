@@ -18,7 +18,7 @@ import { AddEntryModal, startPost } from './post-type'
 import { PublishModal } from './publish'
 import { EMPTY_FILTER } from './settings'
 import { addsUp, TermLists } from './terms'
-import { formatDay, iconButton, keepFocus, labelButton, showMenu } from './util'
+import { formatDay, iconButton, keepFocus, labelButton, nameArea, showMenu } from './util'
 
 export const HOME_VIEW = 'hugo-workbench-home'
 /** Until 0.4 the list of pages was a view of its own. Saved layouts may still have it. */
@@ -96,7 +96,8 @@ export class HomeView extends ItemView {
     this.contentEl.empty()
     this.contentEl.addClass('hwb-home')
     this.splitEl = this.contentEl.createDiv({ cls: 'hwb-split' })
-    this.columnEl = this.splitEl.createEl('aside', { cls: 'hwb-column', attr: { 'aria-label': 'Categories and tags' } })
+    this.columnEl = this.splitEl.createEl('aside', { cls: 'hwb-column' })
+    nameArea(this.columnEl, 'Categories and tags')
     this.mainEl = this.splitEl.createDiv({ cls: 'hwb-main' })
     this.barEl = this.mainEl.createDiv({ cls: 'hwb-bar' })
     this.updateProblem = renderProblem(this.mainEl, this.plugin)
@@ -147,7 +148,8 @@ export class HomeView extends ItemView {
 
   /** Below the list, or beside it when there is room. */
   private buildDetails() {
-    this.detailsEl = this.splitEl.createEl('aside', { cls: 'hwb-home-details', attr: { 'aria-label': 'Post details' } })
+    this.detailsEl = this.splitEl.createEl('aside', { cls: 'hwb-home-details' })
+    nameArea(this.detailsEl, 'Post details')
     iconButton(this.detailsEl, 'x', 'Close details', () => this.closeDetails()).addClass('hwb-details-close')
     this.details = this.addChild(new PostDetails(this.detailsEl.createDiv(), this.plugin, () => this.selected))
     this.detailsEl.addEventListener('keydown', (evt) => { if (evt.key === 'Escape' && !evt.defaultPrevented) this.closeDetails() })
@@ -243,7 +245,8 @@ export class HomeView extends ItemView {
     this.filterButton = labelButton(bar, 'sliders-horizontal', 'Filters', () => this.showFilters(!this.filtersOpen))
     this.filterCount = this.filterButton.createSpan({ cls: 'hwb-filter-count' })
 
-    this.filterPanel = this.toolbar.createDiv({ cls: 'hwb-filter-panel', attr: { role: 'group', 'aria-label': 'Filters' } })
+    this.filterPanel = this.toolbar.createDiv({ cls: 'hwb-filter-panel', attr: { role: 'group' } })
+    nameArea(this.filterPanel, 'Filters')
     const field = (label: string) => {
       const el = this.filterPanel.createDiv({ cls: 'hwb-filter-field' })
       el.createDiv({ cls: 'hwb-filter-label', text: label, attr: { 'aria-hidden': 'true' } })
