@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityWeeks, withoutTranslations } from '../../src/core/activity'
+import { activityWeeks, recentWeeks, withoutTranslations } from '../../src/core/activity'
 import { buildPage } from '../../src/core/pages'
 import { appendEntry, fill, newTypeId, postPlace, postTypeProblem } from '../../src/core/post-types'
 import type { PostType } from '../../src/core/post-types'
@@ -54,6 +54,16 @@ describe('activity', () => {
     ])
     expect(weeks[1]!.map((d) => d?.count)).toEqual([1, 0, 0, 2, 0, undefined, undefined])
     expect(activityWeeks(pages, '2026-01-04', 0, 1)[0]!.map((d) => d?.date.slice(5))).toEqual(['01-04', undefined, undefined, undefined, undefined, undefined, undefined])
+  })
+
+  it('shows exactly the latest days, in whole weeks', () => {
+    // 2 January 2026 is a Friday, 1 February a Sunday.
+    for (const [today, weekStart, rows] of [['2026-01-02', 1, 5], ['2026-01-02', 0, 5], ['2026-02-01', 0, 6], ['2026-02-01', 1, 5]] as const) {
+      const weeks = recentWeeks([page('a.md', today)], today, weekStart, 30)
+      const days = weeks.flat().filter((d) => d !== null)
+      expect([weeks.length, days.length, days[29]!.date, days[29]!.count]).toEqual([rows, 30, today, 1])
+      expect(weeks.every((w) => w.length === 7)).toBe(true)
+    }
   })
 
   it('has four levels', () => {

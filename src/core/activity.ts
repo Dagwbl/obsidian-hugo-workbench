@@ -14,7 +14,7 @@ export function withoutTranslations(pages: PageEntry[]): PageEntry[] {
 }
 
 /** Weeks as columns, oldest first, ending with today. Days still to come are null. `weekStart`: 0 is Sunday. */
-export function activityWeeks(pages: PageEntry[], today: string, weekStart: number, weeks = 53): (ActivityDay | null)[][] {
+export function activityWeeks(pages: PageEntry[], today: string, weekStart: number, weeks: number): (ActivityDay | null)[][] {
   const counts = new Map<string, number>()
   for (const { date } of withoutTranslations(pages)) if (date) counts.set(date, (counts.get(date) ?? 0) + 1)
   const end = toTime(today)
@@ -26,4 +26,12 @@ export function activityWeeks(pages: PageEntry[], today: string, weekStart: numb
     const count = counts.get(toDate(time)) ?? 0
     return { date: toDate(time), count, level: levelOf(count) }
   }))
+}
+
+/** The latest days up to today, in whole weeks. Days before and after them are null. */
+export function recentWeeks(pages: PageEntry[], today: string, weekStart: number, days: number): (ActivityDay | null)[][] {
+  const first = toDate(toTime(today) - (days - 1) * DAY)
+  return activityWeeks(pages, today, weekStart, Math.ceil(days / 7) + 1)
+    .map((week) => week.map((day) => (day && day.date >= first ? day : null)))
+    .filter((week) => week.some((day) => day !== null))
 }
