@@ -16,9 +16,9 @@ If there are several sites, or yours is somewhere else, set **Site folder** at t
 
 The home page lists your posts, starting with those from your `mainSections`. Click the name of the collection above the list to pick another one.
 
-- **The past 30 days**, at the top of the left column, show when you posted. They cover every folder. A post and its translations count as one. Click a day to list its posts, and again to see all of them.
+- **The calendar** at the top of the left column marks the days with posts, also those still to come. It covers every folder. A post and its translations count as one. Click a day to list its posts, and again to see all of them.
 - **Categories, series and tags** on the left are those of the posts in the collection. Click one to see only its posts. Tags add up: with several, the list has the posts with all of them. Another category or series takes the place of the first. What would leave nothing is faded. The button before the search field hides the column; then you find them under **Filters**. In a narrow window or on a phone they are there too, and the activity is above the list, with up to half a year.
-- **Details**: click a post anywhere but on its title, which opens it. Its checks, draft switch, slug, address and translations appear beside the list, or below it when there is less room. With the keyboard, Space on a title opens the details, Up and Down go to the next post, and Escape closes them.
+- **Details**: click a post anywhere but on its title, which opens it. Its checks, draft switch, slug, address and translations appear beside the list, or below it when there is less room. Under them you can read its description and how its text starts, without opening it. Shortcodes appear as you typed them. With the keyboard, Space on a title opens the details, Up and Down go to the next post, and Escape closes them.
 - **Translations**: point at a post to create the ones it lacks, such as **+ fr**. On a phone, they are in its details.
 
 The left column shows the taxonomies your site has. Hugo starts with categories and tags. For series, add it in your site's settings and name the other two as well, since your list replaces Hugo's:

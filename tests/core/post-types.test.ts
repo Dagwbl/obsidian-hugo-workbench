@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityWeeks, recentWeeks, withoutTranslations } from '../../src/core/activity'
+import { activityWeeks, monthWeeks, shiftMonth, withoutTranslations } from '../../src/core/activity'
 import { buildPage } from '../../src/core/pages'
 import { appendEntry, fill, newTypeId, postPlace, postTypeProblem } from '../../src/core/post-types'
 import type { PostType } from '../../src/core/post-types'
@@ -56,14 +56,17 @@ describe('activity', () => {
     expect(activityWeeks(pages, '2026-01-04', 0, 1)[0]!.map((d) => d?.date.slice(5))).toEqual(['01-04', undefined, undefined, undefined, undefined, undefined, undefined])
   })
 
-  it('shows exactly the latest days, in whole weeks', () => {
-    // 2 January 2026 is a Friday, 1 February a Sunday.
-    for (const [today, weekStart, rows] of [['2026-01-02', 1, 5], ['2026-01-02', 0, 5], ['2026-02-01', 0, 6], ['2026-02-01', 1, 5]] as const) {
-      const weeks = recentWeeks([page('a.md', today)], today, weekStart, 30)
+  it('shows a month in whole weeks, with days still to come', () => {
+    const pages = [page('a.md', '2026-02-01'), page('a.zh.md', '2026-02-01'), page('b.md', '2026-02-28'), page('c.md', '2026-03-01')]
+    // February 2026 starts on a Sunday and has 28 days.
+    for (const [month, weekStart, rows, length] of [['2026-02', 0, 4, 28], ['2026-02', 1, 5, 28], ['2026-08', 0, 6, 31], ['2024-02', 1, 5, 29]] as const) {
+      const weeks = monthWeeks(pages, month, weekStart)
       const days = weeks.flat().filter((d) => d !== null)
-      expect([weeks.length, days.length, days[29]!.date, days[29]!.count]).toEqual([rows, 30, today, 1])
+      expect([weeks.length, days.length, days[0]!.date]).toEqual([rows, length, `${month}-01`])
       expect(weeks.every((w) => w.length === 7)).toBe(true)
     }
+    expect(monthWeeks(pages, '2026-02', 1).flat().filter((d) => d?.count).map((d) => [d!.date, d!.count])).toEqual([['2026-02-01', 1], ['2026-02-28', 1]])
+    expect([shiftMonth('2026-01', -1), shiftMonth('2026-12', 1)]).toEqual(['2025-12', '2027-01'])
   })
 
   it('has four levels', () => {

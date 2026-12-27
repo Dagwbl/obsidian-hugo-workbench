@@ -1,16 +1,14 @@
 import { moment } from 'obsidian'
-import { activityWeeks, recentWeeks } from '../core/activity'
+import { activityWeeks, monthWeeks, shiftMonth } from '../core/activity'
 import type { ActivityDay } from '../core/activity'
 import type { PageEntry } from '../types'
-import { formatDay } from './util'
+import { formatDay, iconButton } from './util'
 
 /** The width of a week, with the gap before the next one. As in the styles. */
 const WEEK = 13
 const GAP = 2
-/** What the narrow column shows. */
-const RECENT = 30
 
-/** The latest posts, one square per day: the past 30 days as a calendar, or as many weeks as fit. A day with posts can be picked, to list them. */
+/** The latest posts, as a calendar, or as one square per day for as many weeks as fit. A day with posts can be picked, to list them. */
 export class ActivityChart {
   readonly el: HTMLElement
   private readonly titleEl: HTMLElement
@@ -18,7 +16,11 @@ export class ActivityChart {
   private readonly chart: HTMLElement
   private readonly cells = new Map<string, HTMLElement>()
   private signature = ''
-  private recent = false
+  private calendar = false
+  /** The month in the calendar, or null for the one of today. */
+  private month: string | null = null
+  private readonly navEl: HTMLElement
+  private readonly todayButton: HTMLElement
   private last: [pages: PageEntry[], today: string, picked: string] | null = null
 
   constructor(parent: HTMLElement, private readonly pick: (date: string) => void) {
@@ -26,7 +28,12 @@ export class ActivityChart {
     const head = this.el.createDiv({ cls: 'hwb-activity-head' })
     this.titleEl = head.createEl('h6')
     this.summaryEl = head.createSpan({ cls: 'hwb-hint' })
-    this.chart = this.el.createDiv({ cls: 'hwb-activity', attr: { role: 'img' } })
+    this.navEl = head.createDiv({ cls: 'hwb-activity-nav' })
+    this.todayButton = this.navEl.createEl('button', { cls: 'hwb-text-button', text: 'Today', attr: { type: 'button' } })
+    this.todayButton.addEventListener('click', () => this.turn(0))
+    iconButton(this.navEl, 'chevron-left', 'Previous month', () => this.turn(-1))
+    iconButton(this.navEl, 'chevron-right', 'Next month', () => this.turn(1))
+    this.chart = this.el.createDiv({ cls: 'hwb-activity' })
   }
 
   render(pages: PageEntry[], today: string, picked: string) {
@@ -36,44 +43,65 @@ export class ActivityChart {
     // Not on screen yet. fit() follows once it is.
     if (fit < 1) return
     const weekStart = moment.localeData().firstDayOfWeek()
-    const weeks = this.recent ? recentWeeks(pages, today, weekStart, RECENT) : activityWeeks(pages, today, weekStart, fit)
-    const signature = JSON.stringify([this.recent, weeks])
+    const weeks = this.calendar ? monthWeeks(pages, this.month ?? today.slice(0, 7), weekStart) : activityWeeks(pages, today, weekStart, fit)
+    const signature = JSON.stringify([this.calendar, today, weeks])
     // Typing in the search field must not draw hundreds of squares each time.
     if (signature !== this.signature) {
       this.signature = signature
-      this.draw(weeks)
+      this.draw(weeks, today)
     }
     for (const [date, cell] of this.cells) cell.toggleClass('is-picked', date === picked)
   }
 
-  /** Moves the chart. `recent`: only the past 30 days. */
-  place(parent: HTMLElement, before: HTMLElement | null, recent: boolean) {
+  /** Moves the chart. `calendar`: one month, with the days as numbers. */
+  place(parent: HTMLElement, before: HTMLElement | null, calendar: boolean) {
     if (this.el.parentElement === parent) return
     parent.insertBefore(this.el, before)
-    this.recent = recent
+    this.calendar = calendar
     this.fit()
   }
 
   /** Shows as many weeks as there is room for now. */
   fit() { if (this.last) this.render(...this.last) }
 
-  private draw(weeks: ReturnType<typeof activityWeeks>) {
+  /** To another month, or with 0 back to this one. */
+  private turn(by: number) {
+    const now = this.last?.[1].slice(0, 7)
+    if (!now) return
+    const month = by ? shiftMonth(this.month ?? now, by) : now
+    this.month = month === now ? null : month
+    this.fit()
+  }
+
+  private draw(weeks: ReturnType<typeof activityWeeks>, today: string) {
     const days = weeks.flat().filter((d) => d !== null)
     const total = days.reduce((sum, d) => sum + d.count, 0)
     const active = days.filter((d) => d.count).length
     const posts = `${total.toLocaleString()} ${total === 1 ? 'post' : 'posts'}`
-    const summary = `${posts} on ${active} ${active === 1 ? 'day' : 'days'} in the ${this.recent ? `past ${RECENT} days` : `last ${weeks.length} weeks`}`
-    this.titleEl.setText(this.recent ? `Past ${RECENT} days` : 'Activity')
+    const summary = `${posts} on ${active} ${active === 1 ? 'day' : 'days'}`
+    this.titleEl.setText(this.calendar ? formatDay(days[0]?.date, 'MMM YYYY') : 'Activity')
+    this.titleEl.title = this.calendar ? summary : ''
     this.summaryEl.setText(posts)
-    this.chart.setAttribute('aria-label', `${summary}. To list the posts of a day, set its date under filters.`)
+    this.summaryEl.toggle(!this.calendar)
+    this.navEl.toggle(this.calendar)
+    this.todayButton.toggle(this.month !== null)
     this.chart.empty()
     this.cells.clear()
-    this.chart.toggleClass('is-calendar', this.recent)
-    if (this.recent) {
+    this.chart.toggleClass('is-calendar', this.calendar)
+    if (this.calendar) {
+      this.chart.removeAttribute('role')
+      this.chart.removeAttribute('aria-label')
       for (const name of moment.weekdaysMin(true)) this.chart.createDiv({ cls: 'hwb-activity-weekday', text: name })
-      for (const day of weeks.flat()) this.drawDay(this.chart, day)
+      for (const day of weeks.flat()) {
+        const cell = this.drawDay(this.chart, day)
+        if (!day) continue
+        cell.setText(String(Number(day.date.slice(8))))
+        cell.toggleClass('is-today', day.date === today)
+      }
       return
     }
+    this.chart.setAttribute('role', 'img')
+    this.chart.setAttribute('aria-label', `${summary} in the last ${weeks.length} weeks. To list the posts of a day, set its date under filters.`)
     let month = ''
     weeks.forEach((week, i) => {
       const column = this.chart.createDiv({ cls: 'hwb-activity-week' })
@@ -88,15 +116,16 @@ export class ActivityChart {
   }
 
   private drawDay(parent: HTMLElement, day: ActivityDay | null) {
-    const cell = parent.createDiv({ cls: 'hwb-activity-day' })
+    const cell = parent.createEl(this.calendar && day?.count ? 'button' : 'div', { cls: 'hwb-activity-day' })
     if (!day) {
       cell.addClass('is-outside')
-      return
+      return cell
     }
     cell.dataset.level = String(day.level)
     cell.setAttribute('aria-label', `${day.date}: ${day.count} ${day.count === 1 ? 'post' : 'posts'}`)
-    if (!day.count) return
+    if (!day.count) return cell
     this.cells.set(day.date, cell)
     cell.addEventListener('click', () => this.pick(day.date))
+    return cell
   }
 }

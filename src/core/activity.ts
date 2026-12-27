@@ -13,10 +13,15 @@ export function withoutTranslations(pages: PageEntry[]): PageEntry[] {
   return pages.filter(({ translationKey }) => !seen.has(translationKey) && !!seen.add(translationKey))
 }
 
-/** Weeks as columns, oldest first, ending with today. Days still to come are null. `weekStart`: 0 is Sunday. */
-export function activityWeeks(pages: PageEntry[], today: string, weekStart: number, weeks: number): (ActivityDay | null)[][] {
+function countDays(pages: PageEntry[]): Map<string, number> {
   const counts = new Map<string, number>()
   for (const { date } of withoutTranslations(pages)) if (date) counts.set(date, (counts.get(date) ?? 0) + 1)
+  return counts
+}
+
+/** Weeks as columns, oldest first, ending with today. Days still to come are null. `weekStart`: 0 is Sunday. */
+export function activityWeeks(pages: PageEntry[], today: string, weekStart: number, weeks: number): (ActivityDay | null)[][] {
+  const counts = countDays(pages)
   const end = toTime(today)
   const sinceWeekStart = (new Date(end).getUTCDay() - weekStart + 7) % 7
   const start = end - (sinceWeekStart + (weeks - 1) * 7) * DAY
@@ -28,10 +33,26 @@ export function activityWeeks(pages: PageEntry[], today: string, weekStart: numb
   }))
 }
 
-/** The latest days up to today, in whole weeks. Days before and after them are null. */
-export function recentWeeks(pages: PageEntry[], today: string, weekStart: number, days: number): (ActivityDay | null)[][] {
-  const first = toDate(toTime(today) - (days - 1) * DAY)
-  return activityWeeks(pages, today, weekStart, Math.ceil(days / 7) + 1)
-    .map((week) => week.map((day) => (day && day.date >= first ? day : null)))
-    .filter((week) => week.some((day) => day !== null))
+/** A month such as "2026-02" in whole weeks. Days of other months are null, days still to come are not. */
+export function monthWeeks(pages: PageEntry[], month: string, weekStart: number): (ActivityDay | null)[][] {
+  const counts = countDays(pages)
+  const first = toTime(`${month}-01`)
+  const start = first - ((new Date(first).getUTCDay() - weekStart + 7) % 7) * DAY
+  const weeks: (ActivityDay | null)[][] = []
+  for (let time = start; time <= first || toDate(time).startsWith(month); time += 7 * DAY) {
+    weeks.push(Array.from({ length: 7 }, (_d, day) => {
+      const date = toDate(time + day * DAY)
+      if (!date.startsWith(month)) return null
+      const count = counts.get(date) ?? 0
+      return { date, count, level: levelOf(count) }
+    }))
+  }
+  return weeks
+}
+
+/** "2026-01" and -1 give "2025-12". */
+export function shiftMonth(month: string, by: number): string {
+  const date = new Date(toTime(`${month}-01`))
+  date.setUTCMonth(date.getUTCMonth() + by)
+  return date.toISOString().slice(0, 7)
 }
