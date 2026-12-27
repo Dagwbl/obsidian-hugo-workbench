@@ -222,7 +222,9 @@ button.hwb-shortcode-button:hover { background: var(--background-modifier-active
 .hwb-details { container-type: inline-size; display: flex; flex-direction: column; gap: var(--size-4-3); font-size: var(--font-ui-small); }
 .hwb-post-title { font-size: var(--font-ui-medium); font-weight: var(--font-semibold); overflow-wrap: anywhere; }
 .hwb-post-header .hwb-hint { margin-top: var(--size-4-1); }
-.hwb-details > .hwb-buttons { margin-top: 0; }
+/* Half of the width each, but not stretched across a wide panel. */
+.hwb-details > .hwb-buttons { max-width: 400px; margin-top: 0; }
+.hwb-details > .hwb-buttons button { flex: 1 1 0; }
 .hwb-post-checks { display: flex; flex-direction: column; align-items: flex-start; gap: var(--size-4-1); }
 /* Names on the left, as in Obsidian's properties. */
 .hwb-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--size-4-3); row-gap: var(--size-2-1); }
