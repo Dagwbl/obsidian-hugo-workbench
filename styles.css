@@ -29,7 +29,7 @@ button.hwb-label-button:not(.mod-cta) .hwb-button-icon { color: var(--text-muted
 .hwb-icon-button:disabled { opacity: 0.4; pointer-events: none; }
 
 .hwb-home :is(button, a, input, select):focus-visible,
-.hwb-details :is(button, a, input, summary):focus-visible,
+:is(.hwb-details, .hwb-sidebar) :is(button, a, input, summary):focus-visible,
 .hwb-preview :is(button, pre):focus-visible {
   outline: 2px solid var(--background-modifier-border-focus);
   outline-offset: 1px;
@@ -64,7 +64,8 @@ button.hwb-chip.is-conflict { border-color: var(--text-warning); background: tra
 /* The details go below the list when the two do not fit side by side. */
 .hwb-split { display: grid; flex: 1; grid-template: minmax(0, 1fr) / auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
 .hwb-home-details { position: relative; grid-area: 1 / 3; width: 320px; padding: var(--size-4-3) var(--size-4-4); border-inline-start: var(--border-width) solid var(--background-modifier-border); overflow: auto; }
-.hwb-details-close { float: inline-end; }
+.hwb-details-close { position: absolute; z-index: 1; inset-block-start: var(--size-4-2); inset-inline-end: var(--size-4-3); }
+.hwb-home-details .hwb-post-header { padding-inline-end: var(--size-4-8); }
 .hwb-split.is-stacked.has-details { grid-template: minmax(0, 55fr) minmax(0, 45fr) / auto minmax(0, 1fr); }
 .is-stacked .hwb-home-details { grid-area: 2 / 2; width: auto; border-inline-start: none; border-top: var(--border-width) solid var(--background-modifier-border-hover); }
 .hwb-main { container-type: inline-size; grid-area: 1 / 2; display: flex; flex-direction: column; gap: var(--size-4-2); min-width: 0; padding: 0 var(--size-4-4); overflow: auto; scrollbar-gutter: stable; }
@@ -206,16 +207,35 @@ button.hwb-more { display: block; margin: var(--size-4-3) auto; }
   .hwb-table .hwb-languages .hwb-chips { flex-wrap: wrap; }
 }
 
+/* Shortcodes, in the sidebar and while typing */
+.hwb-insert { display: flex; flex-direction: column; gap: var(--size-4-3); margin-top: var(--size-4-4); padding-top: var(--size-4-4); border-top: var(--border-width) solid var(--background-modifier-border); font-size: var(--font-ui-small); }
+.hwb-insert input { width: 100%; }
+.hwb-shortcodes { display: flex; flex-wrap: wrap; gap: var(--size-4-1); }
+.hwb-shortcodes:not(:last-child) { margin-bottom: var(--size-4-3); }
+button.hwb-shortcode-button { max-width: 100%; height: auto; padding: var(--size-4-1) var(--size-4-2); background: var(--background-modifier-hover); box-shadow: none; font-size: var(--font-ui-smaller); overflow-wrap: anywhere; white-space: normal; }
+button.hwb-shortcode-button:hover { background: var(--background-modifier-active-hover); color: var(--text-accent-hover); }
+.hwb-shortcode { display: flex; align-items: baseline; gap: var(--size-4-2); }
+.hwb-shortcode-name { flex: none; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.hwb-shortcode-takes { flex: 1; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: var(--font-ui-smaller); text-overflow: ellipsis; white-space: nowrap; }
+
 /* Details of a post, in the sidebar and on the home page */
-.hwb-details { font-size: var(--font-ui-small); }
+.hwb-details { container-type: inline-size; display: flex; flex-direction: column; gap: var(--size-4-3); font-size: var(--font-ui-small); }
 .hwb-post-title { font-size: var(--font-ui-medium); font-weight: var(--font-semibold); overflow-wrap: anywhere; }
-.hwb-post-path { color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
-.hwb-details .hwb-notice { margin-top: var(--size-4-3); }
-.hwb-section { display: flex; flex-direction: column; align-items: flex-start; gap: var(--size-4-1); padding: var(--size-4-3) 0; border-bottom: var(--border-width) solid var(--background-modifier-border); }
-.hwb-details > .hwb-buttons { margin-top: var(--size-4-3); padding-bottom: var(--size-4-3); border-bottom: var(--border-width) solid var(--background-modifier-border); }
-.hwb-section:last-child { border-bottom: none; }
-.hwb-section h6 { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-medium); }
-.hwb-section.hwb-draft { flex-direction: row; align-items: center; justify-content: space-between; }
+.hwb-post-header .hwb-hint { margin-top: var(--size-4-1); }
+/* Half of the width each, but not stretched across a wide panel. */
+.hwb-details > .hwb-buttons { max-width: 400px; margin-top: 0; }
+.hwb-details > .hwb-buttons button { flex: 1 1 0; }
+.hwb-post-checks { display: flex; flex-direction: column; align-items: flex-start; gap: var(--size-4-1); }
+/* Names on the left, as in Obsidian's properties. */
+.hwb-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--size-4-3); row-gap: var(--size-2-1); }
+.hwb-row-name { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.hwb-row-hint { grid-column: 2; }
+.hwb-rows .hwb-field { min-height: var(--input-height); }
+.hwb-url.is-updating { opacity: 0.6; }
+@container (min-width: 520px) {
+  .hwb-rows { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); }
+  .hwb-row-hint { grid-column: 2 / -1; }
+}
 .hwb-field { display: flex; align-items: center; gap: var(--size-4-1); width: 100%; }
 .hwb-field input { flex: 1; min-width: 0; }
 .hwb-url { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; }

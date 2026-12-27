@@ -82,10 +82,10 @@ export function finalError(stdout: string): string {
 /** The oldest version the tests pass with. */
 export const OLDEST_HUGO = '0.140'
 
-/** Whether this output of "hugo version" is older than what we test with. Unknown versions, such as own builds, are not. */
-export function isOldHugo(version: string): boolean {
+/** Whether this output of "hugo version" is older than another version, by default the oldest that we test with. Unknown versions, such as own builds, are not. */
+export function isOldHugo(version: string, oldest = OLDEST_HUGO): boolean {
   const [, major, minor] = /\bv(\d+)\.(\d+)/.exec(version) ?? []
-  const [oldMajor, oldMinor] = OLDEST_HUGO.split('.').map(Number) as [number, number]
+  const [oldMajor, oldMinor] = oldest.split('.').map(Number) as [number, number]
   return !!major && (+major < oldMajor || (+major === oldMajor && +minor! < oldMinor))
 }
 
@@ -106,6 +106,9 @@ export class HugoCli {
     // A template of the site's own is free to do what it likes, so give it the benefit of the doubt.
     return { ...site, renders: { ...site.renders, links: site.renders?.links || hooks.link, callouts: hooks.blockquote } }
   }
+
+  /** Where the site and its themes keep their files, as Hugo prints it. */
+  mounts(): Promise<string> { return this.run(['config', 'mounts']) }
 
   async list(): Promise<HugoListRow[]> {
     return parseHugoList(await this.run(['list', 'all']))

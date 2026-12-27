@@ -2,7 +2,6 @@ import { Component, debounce, Notice, setIcon, ToggleComponent } from 'obsidian'
 import type { App } from 'obsidian'
 import { checkPage, slugify } from '../core/checks'
 import { collectionPage } from '../core/collections'
-import { pageState } from '../core/pages'
 import type { ContentProblem } from '../core/content'
 import { asText, getField, parseFrontMatter } from '../core/frontmatter'
 import type HugoWorkbenchPlugin from '../main'
@@ -32,8 +31,8 @@ export class PostDetails extends Component {
   /** Waits a little so that a click which also ends a slug edit still lands on its button. */
   readonly refresh = debounce(() => void this.update(), 150)
 
-  /** `current` names the post to show, or null for none. */
-  constructor(private readonly el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin, private readonly current: () => string | null) {
+  /** `current` names the post to show, or null for none. `onShown` hears what is on screen. */
+  constructor(private readonly el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin, private readonly current: () => string | null, private readonly onShown: (page: PageEntry | null) => void = () => {}) {
     super()
     this.app = plugin.app
     el.addClass('hwb-details')
@@ -98,6 +97,7 @@ export class PostDetails extends Component {
     this.slugInput = null
     this.el.empty()
     this.el.createDiv({ cls: 'hwb-empty', text: message })
+    this.onShown(null)
   }
 
   private render(page: PageEntry, fm: ParsedFrontMatter, problems: ContentProblem[]) {
@@ -105,9 +105,11 @@ export class PostDetails extends Component {
     this.shownPath = page.path
 
     const header = this.el.createDiv({ cls: 'hwb-post-header' })
-    const title = header.createDiv({ cls: 'hwb-post-title', text: page.title })
-    renderState(title, page, this.plugin.store.site)
-    header.createDiv({ cls: 'hwb-post-path', text: page.path })
+    const title = header.createDiv({ cls: 'hwb-post-title', text: page.title, title: page.path })
+    // The switch below says the same of a draft.
+    if (!page.draft) renderState(title, page, this.plugin.store.site)
+    const note = stateNote(page, this.plugin.store.site)
+    if (note) header.createDiv({ cls: 'hwb-hint', text: note })
 
     const locked = fm.error ? 'The front matter has a mistake, so it can only be edited in the note. See the checks below.'
       : fm.format === 'json' ? 'JSON front matter can only be edited in the note.'
@@ -119,51 +121,44 @@ export class PostDetails extends Component {
     }
 
     if (ON_COMPUTER) {
-      const buttons = this.el.createDiv({ cls: 'hwb-buttons' })
-      labelButton(buttons, 'monitor-play', 'Preview', () => void this.plugin.openPreview(page.path)).dataset.focusKey = 'preview'
-      labelButton(buttons, 'upload', 'Publish…', () => new PublishModal(this.plugin, page.path).open()).dataset.focusKey = 'publish'
+      const actions = this.el.createDiv({ cls: 'hwb-buttons' })
+      labelButton(actions, 'monitor-play', 'Preview', () => void this.plugin.openPreview(page.path)).dataset.focusKey = 'preview'
+      labelButton(actions, 'upload', 'Publish…', () => new PublishModal(this.plugin, page.path).open()).dataset.focusKey = 'publish'
     }
 
-    this.renderChecks(fm, problems.length)
-    if (problems.length) this.renderContent(page, problems)
-    this.renderDraft(page, !!locked)
-    this.renderSlug(page, fm, !!locked)
-    if (ON_COMPUTER) this.renderUrl(page)
+    this.renderChecks(page, fm, problems)
+    this.onShown(page)
 
+    this.rows = this.el.createDiv({ cls: 'hwb-rows' })
+    if (ON_COMPUTER) this.renderUrl(page)
+    this.renderSlug(page, fm, !!locked)
     // Not for a Markdown file that is part of another post.
     if (this.plugin.store.content.pages.some((p) => p.path === page.path)) this.renderCollection(page)
-
-    if (this.plugin.store.site.languages.length > 1) renderLanguageChips(this.section('Translations'), this.plugin, page)
+    if (this.plugin.store.site.languages.length > 1) renderLanguageChips(this.row('Languages'), this.plugin, page)
+    this.renderDraft(page, !!locked)
   }
 
-  private renderContent(page: PageEntry, problems: ContentProblem[]) {
-    const section = this.section('Different on your site')
-    renderProblems(section, problems, (line) => void openAtLine(this.app, page.path, line), (check) => skipCheck(this.plugin, check))
-    if (!problems.some((p) => p.fix ?? p.needsFolder)) return
-    section.createEl('button', { text: 'Convert links and images…', attr: { type: 'button', 'data-focus-key': 'convert' } })
-      .addEventListener('click', () => new FixContentModal(this.plugin, page.path).open())
+  private rows!: HTMLElement
+
+  /** One line: what it is on the left, and its value and buttons in what is returned. */
+  private row(name: string) {
+    this.rows.createDiv({ cls: 'hwb-row-name', text: name })
+    return this.rows.createDiv({ cls: 'hwb-field' })
   }
+
+  /** A remark on the line above it. */
+  private remark(text: string) { this.rows.createDiv({ cls: 'hwb-hint hwb-row-hint', text }) }
 
   private renderCollection(page: PageEntry) {
-    const row = this.section('Collection').createDiv({ cls: 'hwb-field' })
+    const row = this.row('Collection')
     const { site, content } = this.plugin.store
     const title = collectionPage(content.collections.filter((c) => c.folder === page.folder), page.language, site)?.title
     row.createSpan({ cls: 'hwb-url', text: title ?? (page.folder || 'Top of the site'), title: page.folder || '/' })
-    if (!ON_COMPUTER) return
-    row.createEl('button', { text: 'Move…', attr: { type: 'button', 'data-focus-key': 'move' } })
-      .addEventListener('click', () => new MovePostModal(this.plugin, page).open())
-  }
-
-  private section(name: string) {
-    const section = this.el.createEl('section', { cls: 'hwb-section' })
-    section.createEl('h6', { text: name })
-    return section
+    if (ON_COMPUTER) iconButton(row, 'folder-input', 'Move to another collection', () => new MovePostModal(this.plugin, page).open()).dataset.focusKey = 'move'
   }
 
   private renderDraft(page: PageEntry, locked: boolean) {
-    const section = this.section('Draft')
-    section.addClass('hwb-draft')
-    const toggle = new ToggleComponent(section).setValue(page.draft).setDisabled(locked)
+    const toggle = new ToggleComponent(this.row('Draft')).setValue(page.draft).setDisabled(locked)
     toggle.toggleEl.setAttribute('aria-label', 'Draft')
     toggle.toggleEl.dataset.focusKey = 'draft'
     toggle.onChange((draft) => {
@@ -173,9 +168,8 @@ export class PostDetails extends Component {
   }
 
   private renderSlug(page: PageEntry, fm: ParsedFrontMatter, locked: boolean) {
-    const section = this.section('Slug')
     const saved = asText(getField(fm.data, 'slug')).trim()
-    const row = section.createDiv({ cls: 'hwb-field' })
+    const row = this.row('Slug')
     const input = row.createEl('input', {
       type: 'text', value: saved, placeholder: 'Not set',
       attr: { 'aria-label': 'Slug', spellcheck: 'false', 'data-focus-key': 'slug' },
@@ -219,55 +213,61 @@ export class PostDetails extends Component {
     suggest.disabled = locked
     // Keep focus in the field, or leaving it would save the old text first.
     suggest.addEventListener('mousedown', (evt) => evt.preventDefault())
-    if (getField(fm.data, 'url')) section.createDiv({ cls: 'hwb-hint', text: 'This page also sets "url", which wins over the slug.' })
+    if (getField(fm.data, 'url')) this.remark('This page also sets "url", which wins over the slug.')
   }
 
   private renderUrl(page: PageEntry) {
     const { store } = this.plugin
-    const state = pageState(page, store.site)
-    const section = this.section(state === 'live' ? 'Live address' : state === 'expired' ? 'Address until it expired' : 'Address once published')
+    const row = this.row('Address')
     const url = page.permalink
-    if (url) {
-      const row = section.createDiv({ cls: 'hwb-field' })
-      row.createSpan({ cls: 'hwb-url', text: readableUrl(url), title: url })
-      iconButton(row, 'copy', 'Copy address', () => {
-        navigator.clipboard.writeText(url).then(
-          () => new Notice('Address copied.'),
-          (e: unknown) => new Notice(`The address was not copied. ${messageOf(e)}`),
-        )
-      }).dataset.focusKey = 'copy'
-      if (isWebUrl(url)) iconButton(row, 'external-link', 'Open in browser', () => window.open(url)).dataset.focusKey = 'browse'
-      if (store.updating) section.createDiv({ cls: 'hwb-hint', text: 'Checking with Hugo…' })
-    } else {
-      section.createDiv({
+    if (!url) {
+      row.createDiv({
         cls: 'hwb-hint',
-        text: store.updating ? 'Asking Hugo for the address…' : store.problem ?? (store.cli ? 'Hugo gives this page no address.' : 'Looking for Hugo…'),
+        text: store.updating ? 'Asking Hugo…' : store.problem ?? (store.cli ? 'Hugo gives this page no address.' : 'Looking for Hugo…'),
       })
+      return
     }
-    const note = stateNote(page, store.site)
-    if (note) section.createDiv({ cls: 'hwb-hint', text: note })
+    // Every page has the same start.
+    const readable = readableUrl(url)
+    const address = row.createSpan({ cls: 'hwb-url', text: readable.replace(/^https?:\/\/[^/]+(?=\/)/i, ''), title: readable })
+    address.toggleClass('is-updating', store.updating)
+    iconButton(row, 'copy', 'Copy address', () => {
+      navigator.clipboard.writeText(url).then(
+        () => new Notice('Address copied.'),
+        (e: unknown) => new Notice(`The address was not copied. ${messageOf(e)}`),
+      )
+    }).dataset.focusKey = 'copy'
+    if (isWebUrl(url)) iconButton(row, 'external-link', 'Open in browser', () => window.open(url)).dataset.focusKey = 'browse'
   }
 
   /** Whether the checks that passed are unfolded. */
   private showPassed = false
 
   /** What needs a look comes first. What is fine takes one line. */
-  private renderChecks(fm: ParsedFrontMatter, elsewhere: number) {
+  private renderChecks(page: PageEntry, fm: ParsedFrontMatter, problems: ContentProblem[]) {
     const { requiredFields, titleMax, descriptionMax } = this.plugin.settings
     const results = checkPage(fm, { requiredFields, titleMax, descriptionMax })
       .sort((a, b) => CHECK_ORDER.indexOf(a.level) - CHECK_ORDER.indexOf(b.level))
     const passed = results.filter((r) => r.level === 'ok')
     const failed = results.filter((r) => r.level !== 'ok')
-    if (!results.length) return
-    const section = this.section('Checks')
+    if (!results.length && !problems.length) return
+    const section = this.el.createEl('section', { cls: 'hwb-post-checks' })
     if (failed.length) this.renderResults(section, failed)
+    if (problems.length) {
+      section.createDiv({ cls: 'hwb-row-name', text: 'Different on your site' })
+      renderProblems(section, problems, (line) => void openAtLine(this.app, page.path, line), (check) => skipCheck(this.plugin, check))
+      if (problems.some((p) => p.fix ?? p.needsFolder)) {
+        section.createEl('button', { text: 'Convert links and images…', attr: { type: 'button', 'data-focus-key': 'convert' } })
+          .addEventListener('click', () => new FixContentModal(this.plugin, page.path).open())
+      }
+    }
     if (!passed.length) return
     const details = section.createEl('details', { cls: 'hwb-passed' })
     details.open = this.showPassed
     details.addEventListener('toggle', () => { this.showPassed = details.open })
     const summary = details.createEl('summary', { attr: { 'data-focus-key': 'passed' } })
     setIcon(summary.createSpan({ cls: 'hwb-check-icon', attr: { 'aria-hidden': 'true' } }), 'check')
-    summary.createSpan({ text: failed.length || elsewhere ? `${passed.length} passed` : 'Everything looks good' })
+    summary.createSpan({ text: failed.length || problems.length ? `${passed.length} passed` : 'Everything looks good' })
     this.renderResults(details, passed)
   }
 

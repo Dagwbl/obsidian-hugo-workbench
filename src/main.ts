@@ -7,6 +7,7 @@ import { loadNode, ON_COMPUTER } from './node'
 import { addExplorerMenu } from './ui/explorer-menu'
 import { FolderNotes } from './ui/folder-notes'
 import { HiddenFiles } from './ui/hidden-files'
+import { ShortcodeSuggest } from './ui/insert'
 import { giveFolder, MovePostModal } from './ui/move'
 import { NewCollectionModal } from './ui/new-collection'
 import { NewPostModal } from './ui/new-post'
@@ -55,6 +56,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
 
     this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, this))
     this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, this))
+    this.registerEditorSuggest(new ShortcodeSuggest(this))
     this.settingTab = new WorkbenchSettingTab(this)
     this.addSettingTab(this.settingTab)
 

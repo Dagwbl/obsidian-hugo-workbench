@@ -53,13 +53,14 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 | **Move with redirects** | Move a post to another collection, or rename or move a whole collection. Translations and images go along, and the old addresses keep working. |
 | **Folder for a post** | Turn a post into a folder that holds its images too. Its address stays the same. |
 | **Translations** | One button per language opens a translation, or creates it as a draft. |
+| **Shortcodes** | Type `{{<` in a post, or pick from the right sidebar. The list has those of your site, its theme and modules, and Hugo itself, with their parameters. |
 | **Post details** | Click a post on the home page, or open the panel beside a note, to set draft and slug, see the live address, and check the title, description and required fields. |
 | **Obsidian syntax** | Find wikilinks, pasted images, comments and broken links that your site would show wrongly, and convert links and images in one step. |
 | **New post** | Pick a folder, language and title. Your Hugo archetypes apply. |
 | **Live preview** | See the page as your theme renders it, beside the editor. Build errors show up there too. |
 | **Publish** | Choose which changes go live. The site is test-built, committed and pushed; your host does the rest. |
 
-![A post, its preview and its details side by side](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/preview.png)
+![A post, its preview, and the shortcodes and details in the right sidebar](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/preview.png)
 
 ## Install
 
@@ -75,7 +76,7 @@ To install it by hand instead:
 
 1. Open a vault that is your Hugo site, sits inside it (such as its `content` folder), or contains it. The plugin finds the site by itself.
 2. Click the house icon in the ribbon for the **home page**, which lists your posts.
-3. Open a post and click the **Hugo post** icon in the right sidebar for its details. If you closed that panel, bring it back with the command **Hugo Workbench: Open post details**. The command **Hugo Workbench: Open preview** shows the post on your site.
+3. Open a post and click the **Hugo post** icon in the right sidebar to insert shortcodes and see its details. If you closed that panel, bring it back with the command **Hugo Workbench: Open post details**. The command **Hugo Workbench: Open preview** shows the post on your site.
 4. When it looks right, choose **Publish…**, tick what should go live, and confirm.
 
 Site not found, or something unusual about your setup? See the [guide](https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/docs/guide.md).
