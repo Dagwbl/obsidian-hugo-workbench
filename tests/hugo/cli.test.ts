@@ -47,6 +47,14 @@ describe('parseHugoConfig', () => {
     expect(parseHugoConfig('{"buildfuture":true,"buildexpired":true}')).toMatchObject({ buildFuture: true, buildExpired: true })
   })
 
+  it('names the taxonomies only when they are not the usual ones', () => {
+    const read = (config: object) => parseHugoConfig(JSON.stringify(config)).taxonomies
+    expect([{}, { taxonomies: { tag: 'tags', category: 'categories' } }].map(read)).toEqual([undefined, undefined])
+    expect(read({ taxonomies: { series: 'series', tag: 'tags' } })).toEqual(['series', 'tags'])
+    expect(read({ taxonomies: {} })).toEqual([])
+    expect(read({ taxonomies: { tag: 'tags', category: 'categories' }, languages: { en: { taxonomies: { tag: 'tags', series: 'series' } } } })).toEqual(['tags', 'categories', 'series'])
+  })
+
   it('sorts languages as Hugo does and gives each its content folder', () => {
     // Shape printed by Hugo 0.173: per-language contentDir only shows up as a mount.
     const site = parseHugoConfig(JSON.stringify({

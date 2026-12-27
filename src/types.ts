@@ -9,6 +9,8 @@ export interface HugoSite {
   languages: LanguageInfo[]
   /** Top-level folders the site treats as its real content. Absent when Hugo names none. */
   mainSections?: string[]
+  /** The ways the site groups pages, as named in the front matter. Absent when they are Hugo's own: categories and tags. */
+  taxonomies?: string[]
   /** What the site turns into HTML beyond plain Markdown. Absent, or a part of it, when that is not known. */
   renders?: { links?: boolean; callouts?: boolean; highlights?: boolean }
   /** Where the site is built to. Absent when that is the usual folder, public. */
@@ -47,7 +49,8 @@ export interface PageEntry {
   /** When it goes online and when it is taken off again, in milliseconds. Null is always. */
   publishAt: number | null
   expireAt: number | null
-  tags: string[]
+  /** Its categories, tags and so on, by the name of the taxonomy. Without those it has none of. */
+  terms: Record<string, string[]>
   /** Folder below the content dir, e.g. "posts/note"; "" at the root. For a bundle, the folder that holds it. */
   folder: string
   /** A collection is an _index file: the page of its folder. */
@@ -83,8 +86,8 @@ export interface PageFilter {
   folder: string
   language: string
   draft: 'all' | 'draft' | 'published' | 'scheduled' | 'expired'
-  /** Only pages with all of these. */
-  tags: string[]
+  /** Only pages with all of these, by the name of the taxonomy. */
+  terms: Record<string, string[]>
   /** Inclusive YYYY-MM-DD bounds; "" is open. */
   from: string
   to: string

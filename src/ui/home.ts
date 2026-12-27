@@ -2,22 +2,23 @@ import { debounce, ItemView, Menu, setIcon, TFile, TFolder, Vault } from 'obsidi
 import type { WorkspaceLeaf } from 'obsidian'
 import { buildCollections, flatten } from '../core/collections'
 import type { Collection } from '../core/collections'
-import { expectsTranslation, filterPages, MAIN_SECTIONS, pageState } from '../core/pages'
+import { expectsTranslation, filterPages, MAIN_SECTIONS, pageState, taxonomiesOf } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
 import type { PageEntry, PageFilter } from '../types'
 import { openPage } from './actions'
 import { ActivityChart } from './activity'
 import { renderLanguageChips, renderProblem, renderState } from './chips'
-import { CollectionList } from './collections'
+import { CollectionPicker } from './collection-picker'
 import { giveFolder, MovePostModal } from './move'
 import { NewCollectionModal } from './new-collection'
 import { NewPostModal } from './new-post'
+import { PostDetails } from './post-details'
 import { AddEntryModal, startPost } from './post-type'
 import { PublishModal } from './publish'
 import { EMPTY_FILTER } from './settings'
-import { TagList } from './tags'
-import { formatDay, iconButton, keepFocus, labelButton, showMenu } from './util'
+import { addsUp, TermLists } from './terms'
+import { formatDay, iconButton, keepFocus, labelButton, nameArea, showMenu } from './util'
 
 export const HOME_VIEW = 'hugo-workbench-home'
 /** Until 0.4 the list of pages was a view of its own. Saved layouts may still have it. */
@@ -32,10 +33,16 @@ const STATUSES: [value: PageFilter['draft'], label: string][] = [['all', 'All'],
 const MORE_FILTERS = ['language', 'missingLanguage', 'from', 'to'] as const
 
 const today = () => formatDay(undefined, 'YYYY-MM-DD')
-const isSet = (filter: PageFilter, key: keyof PageFilter) => String(filter[key]) !== String(EMPTY_FILTER[key])
+const isSet = (filter: PageFilter, key: keyof PageFilter) => JSON.stringify(filter[key]) !== JSON.stringify(EMPTY_FILTER[key])
+
+/** Narrower than this, the terms go behind the Filters button. */
+const COLUMN_FROM = 700
+const COLUMN_WIDTH = 200
+/** The details go below a list that has less room than this for the two of them. */
+const BESIDE_FROM = 880
 
 type Option = [value: string, label: string]
-type SelectKey = Exclude<keyof PageFilter, 'tags'>
+type SelectKey = Exclude<keyof PageFilter, 'terms'>
 interface SelectField { key: SelectKey; el: HTMLSelectElement; options: () => Option[]; multilingual: boolean; signature: string }
 
 /** Where the day starts: new posts, a year of activity, and every page of the site. */
@@ -43,13 +50,17 @@ export class HomeView extends ItemView {
   private inputs: { key: 'text' | 'from' | 'to'; el: HTMLInputElement }[] = []
   private selects: SelectField[] = []
   private mainEl!: HTMLElement
-  private tree: Collection[] = []
-  private collectionList!: CollectionList
+  private picker!: CollectionPicker
   private barEl!: HTMLElement
   private barSignature = ''
   private activity!: ActivityChart
   private day = ''
-  private readonly tagLists: TagList[] = []
+  private splitEl!: HTMLElement
+  private columnEl!: HTMLElement
+  private columnButton!: HTMLButtonElement
+  private termsEl!: HTMLElement
+  private termLists!: TermLists
+  private hasTerms = false
   private toolbar!: HTMLElement
   private headerEl!: HTMLElement
   private updateProblem!: () => void
@@ -64,6 +75,10 @@ export class HomeView extends ItemView {
   private body!: HTMLElement
   private moreButton!: HTMLButtonElement
   private emptyEl!: HTMLElement
+  private detailsEl!: HTMLElement
+  private details!: PostDetails
+  /** The post whose details are open. */
+  private selected: string | null = null
   private results: PageEntry[] = []
   private shown = 0
   private observer: IntersectionObserver | null = null
@@ -80,16 +95,16 @@ export class HomeView extends ItemView {
   async onOpen() {
     this.contentEl.empty()
     this.contentEl.addClass('hwb-home')
-    this.collectionList = new CollectionList(this.contentEl, this.plugin, (folder) => this.setFilter({ folder }))
-    this.tagLists.push(new TagList(this.collectionList.navEl.createDiv({ cls: 'hwb-tags' }), (tag) => this.toggleTag(tag)))
-    this.mainEl = this.contentEl.createDiv({ cls: 'hwb-main' })
+    this.splitEl = this.contentEl.createDiv({ cls: 'hwb-split' })
+    this.columnEl = this.splitEl.createEl('aside', { cls: 'hwb-column' })
+    nameArea(this.columnEl, 'Categories and tags')
+    this.mainEl = this.splitEl.createDiv({ cls: 'hwb-main' })
     this.barEl = this.mainEl.createDiv({ cls: 'hwb-bar' })
     this.updateProblem = renderProblem(this.mainEl, this.plugin)
     this.activity = new ActivityChart(this.mainEl, (day) => this.pickDay(day))
     this.toolbar = this.mainEl.createDiv({ cls: 'hwb-list-bar' })
     this.buildFilters()
 
-    this.headerEl = this.mainEl.createDiv({ cls: 'hwb-collection' })
     const list = this.mainEl.createDiv({ cls: 'hwb-list' })
     this.table = list.createEl('table', { cls: 'hwb-table' })
     const head = this.table.createEl('thead').createEl('tr')
@@ -99,6 +114,8 @@ export class HomeView extends ItemView {
     this.moreButton.addEventListener('click', () => this.showMore())
     this.emptyEl = list.createDiv({ cls: 'hwb-empty' })
 
+    this.buildDetails()
+
     this.observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) this.showMore()
     }, { root: this.mainEl, rootMargin: '400px' })
@@ -106,13 +123,17 @@ export class HomeView extends ItemView {
     // The names of the columns stay in view below the toolbar, which can take several lines.
     this.resizes = new ResizeObserver((entries) => {
       if (entries.some((e) => e.target === this.activity.el)) this.activity.showToday()
+      if (entries.some((e) => e.target === this.contentEl)) this.arrange()
       this.mainEl.setCssProps({ '--hwb-list-bar-height': `${this.toolbar.offsetHeight}px` })
-      this.countFilters()
     })
+    this.resizes.observe(this.contentEl)
     this.resizes.observe(this.toolbar)
     this.resizes.observe(this.activity.el)
 
     this.register(this.plugin.store.onChange(this.refresh))
+    const { vault } = this.app
+    this.registerEvent(vault.on('rename', (file, oldPath) => { if (oldPath === this.selected) this.select(file.path) }))
+    this.registerEvent(vault.on('delete', (file) => { if (file.path === this.selected) this.select(null) }))
     this.update()
     // Tomorrow's first look should not show yesterday.
     this.registerInterval(window.setInterval(() => { if (this.day !== today()) this.update() }, 60000))
@@ -123,6 +144,57 @@ export class HomeView extends ItemView {
     this.resizes?.disconnect()
     this.refresh.cancel()
     this.saveFilter.run()
+  }
+
+  /** Below the list, or beside it when there is room. */
+  private buildDetails() {
+    this.detailsEl = this.splitEl.createEl('aside', { cls: 'hwb-home-details' })
+    nameArea(this.detailsEl, 'Post details')
+    iconButton(this.detailsEl, 'x', 'Close details', () => this.closeDetails()).addClass('hwb-details-close')
+    this.details = this.addChild(new PostDetails(this.detailsEl.createDiv(), this.plugin, () => this.selected))
+    this.detailsEl.addEventListener('keydown', (evt) => { if (evt.key === 'Escape' && !evt.defaultPrevented) this.closeDetails() })
+    this.detailsEl.hide()
+  }
+
+  private rowOf(path: string | null) {
+    return path === null ? null : this.body.querySelector<HTMLElement>(`tr[data-path="${CSS.escape(path)}"]`)
+  }
+
+  private select(path: string | null) {
+    this.rowOf(this.selected)?.removeAttribute('aria-current')
+    const other = path !== this.selected
+    this.selected = path
+    this.detailsEl.toggle(path !== null)
+    this.splitEl.toggleClass('has-details', path !== null)
+    if (other) {
+      this.detailsEl.scrollTop = 0
+      void this.details.update()
+    }
+    const row = this.rowOf(path)
+    row?.setAttribute('aria-current', 'true')
+    // The panel may have just covered it.
+    row?.scrollIntoView({ block: 'nearest' })
+  }
+
+  private closeDetails() {
+    const link = this.rowOf(this.selected)?.querySelector('a')
+    this.select(null)
+    link?.focus({ preventScroll: true })
+  }
+
+  /** On the title of a post: Space shows its details, the arrows go to the next one, and Escape closes them. */
+  private onRowKey(evt: KeyboardEvent, page: PageEntry) {
+    if (evt.key === ' ') this.select(page.path)
+    else if (evt.key === 'Escape' && this.selected !== null) this.closeDetails()
+    else if (evt.key === 'ArrowDown' || evt.key === 'ArrowUp') {
+      const path = this.results[this.results.indexOf(page) + (evt.key === 'ArrowDown' ? 1 : -1)]?.path ?? null
+      const next = this.rowOf(path)
+      if (!next) return
+      next.querySelector('a')?.focus({ preventScroll: true })
+      if (this.selected !== null) this.select(path)
+      else next.scrollIntoView({ block: 'nearest' })
+    } else return
+    evt.preventDefault()
   }
 
   private get filter() { return this.plugin.settings.filter }
@@ -158,16 +230,23 @@ export class HomeView extends ItemView {
 
   private buildFilters() {
     const { store } = this.plugin
+    const header = this.toolbar.createDiv({ cls: 'hwb-collection' })
+    this.picker = new CollectionPicker(header, this.plugin, (folder) => this.setFilter({ folder }))
+    this.headerEl = header.createDiv({ cls: 'hwb-collection-page' })
     const bar = this.toolbar.createDiv({ cls: 'hwb-filters', attr: { role: 'search' } })
     const languages = () => store.site.languages.map((l): Option => [l.key, l.label || l.key])
 
+    this.columnButton = iconButton(bar, 'panel-left', 'Categories and tags', () => {
+      this.plugin.settings.termsColumn = !this.plugin.settings.termsColumn
+      void this.plugin.saveSettings()
+      this.arrange()
+    })
     this.addInput(bar, 'text', 'search', 'Search title or path').addClass('hwb-search')
-    // Stands in for the list on the left where there is no room for it.
-    this.addSelect(bar, 'folder', 'Collection', () => this.folderOptions()).addClass('hwb-folder-select')
     this.filterButton = labelButton(bar, 'sliders-horizontal', 'Filters', () => this.showFilters(!this.filtersOpen))
     this.filterCount = this.filterButton.createSpan({ cls: 'hwb-filter-count' })
 
-    this.filterPanel = this.toolbar.createDiv({ cls: 'hwb-filter-panel', attr: { role: 'group', 'aria-label': 'Filters' } })
+    this.filterPanel = this.toolbar.createDiv({ cls: 'hwb-filter-panel', attr: { role: 'group' } })
+    nameArea(this.filterPanel, 'Filters')
     const field = (label: string) => {
       const el = this.filterPanel.createDiv({ cls: 'hwb-filter-field' })
       el.createDiv({ cls: 'hwb-filter-label', text: label, attr: { 'aria-hidden': 'true' } })
@@ -180,8 +259,8 @@ export class HomeView extends ItemView {
     dates.createSpan({ text: 'to', attr: { 'aria-hidden': 'true' } })
     this.addInput(dates, 'to', 'date', 'To date')
 
-    // Stands in for the tags on the left, like the list of collections.
-    this.tagLists.push(new TagList(this.filterPanel.createDiv({ cls: 'hwb-panel-tags' }), (tag) => this.toggleTag(tag)))
+    this.termsEl = this.filterPanel.createDiv({ cls: 'hwb-term-lists' })
+    this.termLists = new TermLists(this.termsEl, (group, term) => this.toggleTerm(group, term))
 
     const summary = this.toolbar.createDiv({ cls: 'hwb-summary' })
     const tabs = summary.createDiv({ cls: 'hwb-tabs', attr: { role: 'group', 'aria-label': 'Status' } })
@@ -203,13 +282,6 @@ export class HomeView extends ItemView {
     this.filterPanel.toggle(open)
     this.filterButton.toggleClass('is-open', open)
     this.filterButton.setAttribute('aria-expanded', String(open))
-  }
-
-  private folderOptions(): Option[] {
-    const everything: Option[] = this.plugin.store.site.mainSections
-      ? [[MAIN_SECTIONS, 'Main sections'], ['', 'All pages']]
-      : [[this.filter.folder && MAIN_SECTIONS, 'All pages']]
-    return [...everything, ...flatten(this.tree).map(({ collection, depth }): Option => [collection.folder, '\u2003'.repeat(depth) + collection.title])]
   }
 
   private readonly wantsTranslation = (page: PageEntry) =>
@@ -242,9 +314,26 @@ export class HomeView extends ItemView {
     this.inputs[0]?.el.focus()
   }
 
-  private toggleTag(tag: string) {
-    const { tags } = this.filter
-    this.setFilter({ tags: tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag] })
+  private toggleTerm(group: string, term: string) {
+    const { [group]: picked = [], ...others } = this.filter.terms
+    const now = picked.includes(term) ? picked.filter((t) => t !== term) : addsUp(group) ? [...picked, term] : [term]
+    this.setFilter({ terms: now.length ? { ...others, [group]: now } : others })
+  }
+
+  /** Puts the terms in a column of their own or, without the room or the wish for one, with the other filters. */
+  private arrange() {
+    const width = this.contentEl.clientWidth
+    if (!width) return
+    const roomy = this.hasTerms && width >= COLUMN_FROM
+    const column = roomy && this.plugin.settings.termsColumn
+    const home = column ? this.columnEl : this.filterPanel
+    if (this.termsEl.parentElement !== home) home.appendChild(this.termsEl)
+    this.termsEl.toggle(this.hasTerms)
+    this.columnEl.toggle(column)
+    this.columnButton.toggle(roomy)
+    this.columnButton.setAttribute('aria-expanded', String(column))
+    this.splitEl.toggleClass('is-stacked', width - (column ? COLUMN_WIDTH : 0) < BESIDE_FROM)
+    this.countFilters()
   }
 
   /** Lists the posts of one day, or of every day again. */
@@ -289,22 +378,32 @@ export class HomeView extends ItemView {
   private applyFilter(fromTop: boolean) {
     const { store } = this.plugin
     const { pages: all, collections } = store.content
-    const { folder, language, tags, from, to } = this.filter
+    const { folder, language, terms: picked, from, to } = this.filter
     this.activity.render(all, this.day, from === to ? from : '')
-    this.tree = buildCollections(language ? all.filter((p) => p.language === language) : all, collections, language, store.site)
-    this.collectionList.render(this.tree, folder)
-    this.renderHeader(flatten(this.tree).find(({ collection }) => collection.folder === folder)?.collection)
+    const tree = buildCollections(language ? all.filter((p) => p.language === language) : all, collections, language, store.site)
+    this.picker.render(tree, folder, all.length)
+    this.renderHeader(flatten(tree).find(({ collection }) => collection.folder === folder)?.collection)
     // Every tab counts what it would show with the other filters as they are.
     const now = Date.now()
     const anyStatus = filterPages(all, { ...this.filter, draft: 'all' }, store.site, this.wantsTranslation, now)
     const byStatus = (status: PageFilter['draft']) => (status === 'all' ? anyStatus
       : anyStatus.filter((p) => pageState(p, store.site, now) === (status === 'published' ? 'live' : status)))
     this.results = byStatus(this.filter.draft)
-    // All tags of the collection, so that they don't move around while searching or picking a day.
-    const inReach = unique(filterPages(all, { ...EMPTY_FILTER, folder: this.filter.folder }, store.site, this.wantsTranslation, now).flatMap((p) => p.tags)).map(([tag]) => tag)
-    const useful = new Set(this.results.flatMap((p) => p.tags))
-    // A picked tag stays in sight, or there is no way to let go of it.
-    for (const list of this.tagLists) list.render([...tags.filter((tag) => !inReach.includes(tag)), ...inReach], tags, useful)
+    // All terms of the collection, so that they don't move around while searching or picking a day.
+    const inReach = filterPages(all, { ...EMPTY_FILTER, folder }, store.site, this.wantsTranslation, now)
+    const groups = [...new Set([...taxonomiesOf(store.site), ...Object.keys(picked)])].map((name) => {
+      const terms = new Map<string, number>()
+      for (const term of inReach.flatMap((p) => p.terms[name] ?? [])) terms.set(term, (terms.get(term) ?? 0) + 1)
+      // A picked term stays in sight, or there is no way to let go of it.
+      for (const term of picked[name] ?? []) terms.set(term, terms.get(term) ?? 0)
+      const within = addsUp(name) || !picked[name] ? this.results
+        : filterPages(all, { ...this.filter, terms: { ...picked, [name]: [] } }, store.site, this.wantsTranslation, now)
+      return { name, terms, picked: picked[name] ?? [], useful: new Set(within.flatMap((p) => p.terms[name] ?? [])) }
+    })
+    this.termLists.render(groups)
+    // The column stays for a collection without any, or the page would jump.
+    this.hasTerms = groups.some(({ terms }) => terms.size > 0) || all.some((p) => Object.keys(p.terms).length > 0)
+    this.arrange()
     for (const [status, { el, count }] of this.tabs) {
       const current = status === this.filter.draft
       const pages = byStatus(status).length
@@ -314,7 +413,6 @@ export class HomeView extends ItemView {
       // Few sites have these.
       el.toggle(current || pages > 0 || (status !== 'scheduled' && status !== 'expired'))
     }
-    this.countFilters()
     const filtered = (Object.keys(EMPTY_FILTER) as (keyof PageFilter)[]).some((key) => isSet(this.filter, key))
     const total = `${all.length.toLocaleString()} ${all.length === 1 ? 'page' : 'pages'}`
     this.countEl.setText(!store.ready ? 'Reading pages…' : this.results.length !== all.length ? `${this.results.length.toLocaleString()} of ${total}` : total)
@@ -339,9 +437,10 @@ export class HomeView extends ItemView {
     this.mainEl.scrollTop = fromTop ? Math.min(scrollTop, this.activityEnd) : scrollTop
   }
 
-  /** How many filters are on behind their button. Picked tags are only there when the list on the left has no room. */
+  /** How many filters are on behind their button. */
   private countFilters() {
-    const count = MORE_FILTERS.filter((key) => isSet(this.filter, key)).length + (this.collectionList.navEl.isShown() ? 0 : this.filter.tags.length)
+    const terms = this.columnEl.contains(this.termsEl) ? 0 : Object.values(this.filter.terms).flat().length
+    const count = MORE_FILTERS.filter((key) => isSet(this.filter, key)).length + terms
     this.filterCount.setText(String(count))
     this.filterCount.toggle(count > 0)
   }
@@ -352,23 +451,19 @@ export class HomeView extends ItemView {
     return el.offsetTop + el.offsetHeight
   }
 
+  /** The page of the collection itself: its description, its languages and how to edit it. */
   private renderHeader(collection: Collection | undefined) {
     this.headerEl.toggle(!!collection)
     keepFocus(this.headerEl, () => {
       this.headerEl.empty()
       if (!collection) return
-      const { folder, page, title } = collection
-      const text = this.headerEl.createDiv({ cls: 'hwb-collection-text' })
-      const name = text.createDiv({ cls: 'hwb-collection-title', text: title })
-      if (page?.draft) name.createSpan({ cls: 'hwb-badge', text: 'Draft' })
-      text.createDiv({
-        cls: 'hwb-collection-description',
-        text: page ? page.description || 'No description.'
-          : folder.includes('/') ? 'This folder has no page on your site.' : 'Hugo makes a plain page for this folder. Create one to give it a title and a description.',
-      })
+      const { folder, page } = collection
+      const missing = folder.includes('/') ? 'This folder has no page on your site.' : 'Hugo makes a plain page for this folder.'
+      const text = this.headerEl.createDiv({ cls: 'hwb-collection-description', text: page ? page.description : missing })
+      if (page?.draft) text.createSpan({ cls: 'hwb-badge', text: 'Draft' })
       if (page) {
         if (this.plugin.store.site.languages.length > 1) renderLanguageChips(this.headerEl, this.plugin, page)
-        this.headerEl.createEl('button', { text: 'Edit', attr: { type: 'button', 'data-focus-key': 'edit', 'aria-label': `Edit ${page.path}` } })
+        this.headerEl.createEl('button', { text: 'Edit page', attr: { type: 'button', 'data-focus-key': 'edit', 'aria-label': `Edit ${page.path}` } })
           .addEventListener('click', (evt) => void openPage(this.app, page.path, evt))
       } else {
         this.headerEl.createEl('button', { text: 'Create page…', attr: { type: 'button', 'data-focus-key': 'create' } })
@@ -390,7 +485,12 @@ export class HomeView extends ItemView {
   }
 
   private renderRow(page: PageEntry) {
-    const row = this.body.createEl('tr')
+    const row = this.body.createEl('tr', { attr: { 'data-path': page.path } })
+    if (page.path === this.selected) row.setAttribute('aria-current', 'true')
+    row.addEventListener('click', (evt) => {
+      if ((evt.target as HTMLElement).closest('a, button')) return
+      this.select(page.path)
+    })
     const title = row.createEl('td', { cls: 'hwb-title' })
     const link = title.createEl('a', { text: page.title, href: '#', title: page.path, attr: { 'data-focus-key': page.path } })
     const open = (evt: MouseEvent) => {
@@ -398,26 +498,33 @@ export class HomeView extends ItemView {
       void openPage(this.app, page.path, evt)
     }
     link.addEventListener('click', open)
+    link.addEventListener('keydown', (evt) => this.onRowKey(evt, page))
     link.addEventListener('auxclick', (evt) => { if (evt.button === 1) open(evt) })
     // Moving needs Hugo, to keep the old address working.
-    if (ON_COMPUTER) row.addEventListener('contextmenu', (evt) => {
-      evt.preventDefault()
-      new Menu()
-        .addItem((item) => item.setTitle('Open').setIcon('file').onClick((e) => void openPage(this.app, page.path, e)))
-        .addItem((item) => item.setTitle('Move to another collection…').setIcon('folder-input').onClick(() => new MovePostModal(this.plugin, page).open()))
-        .addItem((item) => item.setTitle('Give it a folder for its files').setIcon('folder-archive').setDisabled(page.bundle !== null).onClick(() => void giveFolder(this.plugin, page)))
-        .showAtMouseEvent(evt)
-    })
+    if (ON_COMPUTER) row.addEventListener('contextmenu', (evt) => this.showRowMenu(evt, page))
     if (page.bundle) this.renderFiles(title, page.bundle)
     if (page.error) {
       const label = `Front matter cannot be read: ${page.error}`
       setIcon(title.createSpan({ cls: 'hwb-row-error', attr: { role: 'img', 'aria-label': label } }), 'alert-triangle')
     }
-    row.createEl('td', { cls: 'hwb-folder', text: page.folder || '/' })
+    const folder = row.createEl('td', { cls: 'hwb-folder' })
+    if (page.folder) {
+      folder.createEl('button', { cls: 'hwb-folder-link', text: page.folder, title: page.folder, attr: { type: 'button', 'aria-label': `Show only ${page.folder}`, 'data-focus-key': `${page.path}|folder` } })
+        .addEventListener('click', () => this.setFilter({ folder: page.folder }))
+    } else folder.setText('/')
     row.createEl('td', { cls: 'hwb-date', text: page.date ?? 'No date' }).toggleClass('is-empty', !page.date)
     const status = row.createEl('td', { cls: 'hwb-status' })
     renderState(status, page, this.plugin.store.site)
     renderLanguageChips(row.createEl('td', { cls: 'hwb-languages' }), this.plugin, page, this.wantsTranslation(page))
+  }
+
+  private showRowMenu(evt: MouseEvent, page: PageEntry) {
+    evt.preventDefault()
+    new Menu()
+      .addItem((item) => item.setTitle('Open').setIcon('file').onClick((e) => void openPage(this.app, page.path, e)))
+      .addItem((item) => item.setTitle('Move to another collection…').setIcon('folder-input').onClick(() => new MovePostModal(this.plugin, page).open()))
+      .addItem((item) => item.setTitle('Give it a folder for its files').setIcon('folder-archive').setDisabled(page.bundle !== null).onClick(() => void giveFolder(this.plugin, page)))
+      .showAtMouseEvent(evt)
   }
 
   /** The images and other files that belong to a post with its own folder. */
@@ -442,8 +549,4 @@ export class HomeView extends ItemView {
       showMenu(menu, button, evt)
     })
   }
-}
-
-function unique(values: string[]): Option[] {
-  return [...new Set(values)].sort((a, b) => COLLATOR.compare(a, b)).map((v) => [v, v])
 }

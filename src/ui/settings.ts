@@ -32,6 +32,8 @@ export interface WorkbenchSettings {
   filter: PageFilter
   postTypes: PostType[]
   homeAtStartup: boolean
+  /** Whether the column with categories and tags is open on the home page. */
+  termsColumn: boolean
   /** Clicking a folder in the file explorer opens its note. */
   folderNotes: boolean
   /** Only while folderNotes is on, like the rest. */
@@ -49,8 +51,6 @@ export interface WorkbenchSettings {
   hideHugoFiles: boolean
   /** Other paths to leave out, or with "!" in front to keep. "*" is any text. */
   hiddenFiles: string[]
-  /** Folders shown open in the collection list. Null until one is opened or closed: the main sections. */
-  openCollections: string[] | null
   /** Only used by old versions of Obsidian: whether the post details were put in the sidebar. */
   panelAdded: boolean
   /** Last settings read from Hugo, so languages are still known when Hugo is not available. */
@@ -60,7 +60,7 @@ export interface WorkbenchSettings {
 export type FolderStyle = keyof typeof FOLDER_STYLES
 const FOLDER_STYLES = { underline: 'Underline', bold: 'Bold', italic: 'Italic', 'bold-italic': 'Bold italic', none: 'Like other folders' }
 
-export const EMPTY_FILTER: PageFilter = { text: '', folder: MAIN_SECTIONS, language: '', draft: 'all', tags: [], from: '', to: '', missingLanguage: '' }
+export const EMPTY_FILTER: PageFilter = { text: '', folder: MAIN_SECTIONS, language: '', draft: 'all', terms: {}, from: '', to: '', missingLanguage: '' }
 
 /** Also used when the field is empty: without --renderToMemory, drafts reach the publish folder. */
 export const DEFAULT_SERVER_ARGS = '--renderToMemory --disableFastRender'
@@ -78,6 +78,7 @@ const DEFAULTS: WorkbenchSettings = {
   filter: EMPTY_FILTER,
   postTypes: [],
   homeAtStartup: false,
+  termsColumn: true,
   folderNotes: false,
   hideFolderNotes: true,
   folderNoteStyle: 'underline',
@@ -89,13 +90,14 @@ const DEFAULTS: WorkbenchSettings = {
   excludedFolders: [],
   hideHugoFiles: false,
   hiddenFiles: [],
-  openCollections: null,
   panelAdded: false,
   lastSite: null,
 }
 
 export function mergeSettings(data: Partial<WorkbenchSettings> | null): WorkbenchSettings {
-  return { ...DEFAULTS, ...data, filter: { ...EMPTY_FILTER, ...data?.filter } }
+  // Until 0.5 only tags could be picked.
+  const { tags, ...filter }: Partial<PageFilter> & { tags?: string[] } = data?.filter ?? {}
+  return { ...DEFAULTS, ...data, filter: { ...EMPTY_FILTER, ...(tags?.length ? { terms: { tags } } : {}), ...filter } }
 }
 
 /** A line of text that is saved as it is typed. */

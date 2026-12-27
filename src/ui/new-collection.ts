@@ -10,6 +10,8 @@ import { messageOf } from './util'
 /** Gives a folder, new or existing, its _index file. */
 export class NewCollectionModal extends Modal {
   private folder: string
+  /** What the folder field starts with when only the folder above is known. */
+  private readonly start: string
   private language: string
   private name = ''
   private description = ''
@@ -20,10 +22,11 @@ export class NewCollectionModal extends Modal {
   private errorEl!: HTMLElement
   private createButton!: HTMLButtonElement
 
-  constructor(private readonly plugin: HugoWorkbenchPlugin, defaults: { folder?: string; language?: string } = {}) {
+  constructor(private readonly plugin: HugoWorkbenchPlugin, defaults: { folder?: string; parent?: string; language?: string } = {}) {
     super(plugin.app)
     const { site } = plugin.store
-    this.folder = defaults.folder ?? ''
+    this.start = defaults.parent ? `${defaults.parent}/` : ''
+    this.folder = defaults.folder ?? this.start
     this.language = defaults.language || site.defaultLanguage
     if (!site.languages.some((l) => l.key === this.language)) this.language = site.languages[0]!.key
   }
@@ -31,7 +34,7 @@ export class NewCollectionModal extends Modal {
   onOpen() {
     const { contentEl, plugin } = this
     const { site } = plugin.store
-    this.setTitle(this.folder ? `Create a page for ${this.folder}` : 'New collection')
+    this.setTitle(this.folder && !this.start ? `Create a page for ${this.folder}` : 'New collection')
     contentEl.addClass('hwb-new-post')
 
     new Setting(contentEl).setName('Folder').setDesc('Inside the content folder, such as posts/travel.').addText((text) => {
@@ -42,12 +45,16 @@ export class NewCollectionModal extends Modal {
       text.inputEl.setAttribute('aria-label', 'Folder')
       text.setPlaceholder('posts/travel').setValue(this.folder).onChange(pick)
       new FolderSuggest(this.app, text.inputEl, contentFolders(plugin), collectionTitles(plugin), pick)
+      if (this.start) window.setTimeout(() => {
+        text.inputEl.focus()
+        text.inputEl.setSelectionRange(this.start.length, this.start.length)
+      }, 0)
     })
     new Setting(contentEl).setName('Title').addText((text) => {
       this.titleField = text
       text.inputEl.setAttribute('aria-label', 'Title')
       text.onChange((value) => { this.name = value.trim() })
-      if (this.folder) window.setTimeout(() => text.inputEl.focus(), 0)
+      if (this.folder && !this.start) window.setTimeout(() => text.inputEl.focus(), 0)
     })
     new Setting(contentEl).setName('Description').setDesc('Optional. Many themes show it above the posts.').addText((text) => {
       text.inputEl.setAttribute('aria-label', 'Description')
@@ -78,7 +85,7 @@ export class NewCollectionModal extends Modal {
   private target(): { folder: string; path: string } | { problem: string } {
     const { store } = this.plugin
     const folder = matchFolder(this.plugin, this.folder)
-    if (!folder) return { problem: '' }
+    if (!folder || (this.start && this.folder === this.start)) return { problem: '' }
     const issue = folderProblem(folder)
     if (issue) return { problem: issue }
     const post = store.content.pages.find((p) => p.bundle && `${folder}/`.startsWith(`${p.translationKey.slice(0, -'index'.length)}`))

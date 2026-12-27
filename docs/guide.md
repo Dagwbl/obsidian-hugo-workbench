@@ -14,12 +14,20 @@ If there are several sites, or yours is somewhere else, set **Site folder** at t
 
 ## Home page and post types
 
-The home page lists your posts, starting with those from your `mainSections`. Pick another collection on the left, or a status above the list.
+The home page lists your posts, starting with those from your `mainSections`. Click the name of the collection above the list to pick another one.
 
 - **Activity** covers every folder. A post and its translations count as one. Click a day to list its posts, and again to see all of them.
-- **Tags** at the bottom left are those of the collection you are in. Click one to see only its posts. Click more to narrow the list to posts that have all of them. Tags that would leave nothing are faded.
+- **Categories, series and tags** on the left are those of the posts in the collection. Click one to see only its posts. Tags add up: with several, the list has the posts with all of them. Another category or series takes the place of the first. What would leave nothing is faded. The button before the search field hides the column; then you find them under **Filters**, as on a phone.
+- **Details**: click a post anywhere but on its title, which opens it. Its checks, draft switch, slug, address and translations appear beside the list, or below it when there is less room. With the keyboard, Space on a title opens the details, Up and Down go to the next post, and Escape closes them.
 
-Where there is no room for the left column, such as on a phone, the collections are in a menu and the tags are under **Filters**.
+The left column shows the taxonomies your site has. Hugo starts with categories and tags. For series, add it in your site's settings and name the other two as well, since your list replaces Hugo's:
+
+```toml
+[taxonomies]
+category = 'categories'
+series = 'series'
+tag = 'tags'
+```
 
 A **post type** is a kind of post you write often. Add one under **Settings → Hugo Workbench → Post types**:
 
@@ -43,9 +51,18 @@ Hugo gives two filenames a special meaning, and so does the plugin:
 
 A warning sign marks a folder that Hugo gives no page, although its neighbours have one. The order is by `weight`, then by title; your theme may sort differently.
 
+On the home page:
+
+- **Click the name of the collection** for a list of all of them. Type to find one by its title or folder name. **New collection…** is at the end.
+- **The buttons beside the name** go to the collections inside this one, and the path above it goes back up. A folder in the list of posts is a link to that collection too.
+
+In Obsidian's file explorer, **right-click a folder** of your site for **New post here** and **Rename or move with redirects…**. The second needs a computer.
+
 ![Moving a post: old and new addresses, and the redirect](images/move.png)
 
-**Moving a post** takes its translations and its files along. The old address is added to the post's `aliases`, which is how Hugo makes redirects. This uses the addresses Hugo reports before and after the move, so it works with any `permalinks` setting. If another page points to the old file with a `ref` shortcode and the site stops building, you are told at once. Moving a file in Obsidian's own file list does not add a redirect.
+**Renaming or moving a collection** renames its folder with everything in it. Every published post and collection page in it gets a redirect from its old address. The folder of a post type and other settings of this plugin follow. Your Hugo settings, menus, layouts and archetypes do not, and you are told when that matters. The title is separate: edit the page of the collection to change it.
+
+**Moving a post** takes its translations and its files along. The old address is added to the post's `aliases`, which is how Hugo makes redirects. This uses the addresses Hugo reports before and after the move, so it works with any `permalinks` setting. If another page points to the old file with a `ref` shortcode and the site stops building, you are told at once. Dragging or renaming a file or folder in Obsidian's file explorer does not add a redirect.
 
 ## Folder notes
 
@@ -171,7 +188,7 @@ These work without being set, so they have no field. You can change them in the 
 
 - YAML and TOML front matter can be edited. JSON can only be read, so moving such a post adds no redirect.
 - Comments inside an `aliases` list are lost when a redirect is added to it.
-- A post is in one collection, the folder it is in. Hugo's `series` and other taxonomies are not shown.
+- A post is in one collection, the folder it is in.
 - Only `.md` files are listed.
 - Images that come with a theme are reported as missing. Links written as `[text][1]` or in HTML are not checked.
 - Translations are matched by filename (`post.fr.md`) or language folder. Hugo's `translationKey` field is not read.

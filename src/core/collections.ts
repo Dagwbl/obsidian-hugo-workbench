@@ -75,3 +75,15 @@ export function buildCollections(pages: PageEntry[], collections: PageEntry[], l
 export function flatten(tree: Collection[], depth = 0): { collection: Collection; depth: number }[] {
   return tree.flatMap((collection) => [{ collection, depth }, ...flatten(collection.children, depth + 1)])
 }
+
+/** The part of the tree that leads to what matches `text`, by title or folder name. */
+export function findCollections(tree: Collection[], text: string): Collection[] {
+  const wanted = text.trim().toLowerCase()
+  return tree.flatMap((node) => {
+    const children = findCollections(node.children, text)
+    if (children.length) return [{ ...node, children }]
+    // Something found by its own name keeps what is in it.
+    const name = node.folder.slice(node.folder.lastIndexOf('/') + 1)
+    return [node.title, name].some((value) => value.toLowerCase().includes(wanted)) ? [node] : []
+  })
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCollections, flatten, splitContent } from '../../src/core/collections'
+import { buildCollections, findCollections, flatten, splitContent } from '../../src/core/collections'
 import { buildPage } from '../../src/core/pages'
 import type { HugoSite } from '../../src/types'
 
@@ -49,5 +49,30 @@ describe('buildCollections', () => {
       ['project/read/_index.md'], ['project/tao/a.md'], ['diary/2022/may/a.md'], ['diary/2022/june/a.md'], ['posts/new/a.md'], ['top/a.md'],
     ])).filter(({ collection }) => collection.missingPage).map(({ collection }) => collection.folder)
     expect(flagged).toEqual(['posts/new', 'project/tao'])
+  })
+})
+
+describe('findCollections', () => {
+  const { pages, collections } = splitContent([
+    page('posts/garden/_index.md', 'title: Flowers'), page('posts/garden/roses/a.md'), page('posts/garden/tulips/a.md'), page('posts/tools/a.md'), page('diary/2026/a.md'),
+  ])
+  const tree = buildCollections(pages, collections, '', site)
+  const find = (text: string) => flatten(findCollections(tree, text)).map(({ collection }) => collection.folder)
+
+  it('keeps the way to what it finds', () => {
+    expect(find(' ROSES ')).toEqual(['posts', 'posts/garden', 'posts/garden/roses'])
+  })
+
+  it('finds by title and by folder name, and keeps what is in a match', () => {
+    const all = ['posts', 'posts/garden', 'posts/garden/roses', 'posts/garden/tulips']
+    expect(find('flower')).toEqual(all)
+    expect(find('garden')).toEqual(all)
+  })
+
+  it('does not match the folders above, and leaves the tree itself alone', () => {
+    const before = JSON.stringify(tree)
+    expect(find('diary')).toEqual(['diary', 'diary/2026'])
+    expect(find('nothing')).toEqual([])
+    expect(JSON.stringify(tree)).toBe(before)
   })
 })

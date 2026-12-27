@@ -50,7 +50,17 @@ export function pageState(page: PageEntry, site: HugoSite, now = Date.now()): Pa
   return 'live'
 }
 
-function toTags(value: unknown): string[] {
+/** What Hugo uses when a site names no taxonomies, which it leaves out of its settings here. */
+export const DEFAULT_TAXONOMIES = ['categories', 'tags']
+
+/** The usual ones in a fixed order, then the site's own. */
+export function taxonomiesOf(site: HugoSite): string[] {
+  const usual = ['categories', 'series', 'tags']
+  const place = (name: string) => (usual.indexOf(name.toLowerCase()) + 1) || usual.length + 1
+  return [...site.taxonomies ?? DEFAULT_TAXONOMIES].sort((a, b) => place(a) - place(b) || a.localeCompare(b))
+}
+
+function toTerms(value: unknown): string[] {
   const list: unknown[] = Array.isArray(value) ? value : [value]
   return list.map((t) => asText(t).trim()).filter(Boolean)
 }
@@ -69,7 +79,7 @@ export function buildPage(path: string, text: string, site: HugoSite, row?: Hugo
     date: writtenDay(getField(data, 'date')),
     draft: /^(true|t|1)$/i.test(asText(getField(data, 'draft'))),
     ...pageDates(row, data),
-    tags: toTags(getField(data, 'tags')),
+    terms: Object.fromEntries(taxonomiesOf(site).map((name) => [name, toTerms(getField(data, name))] as const).filter(([, terms]) => terms.length)),
     folder: isBundle ? parent.slice(0, Math.max(0, parent.lastIndexOf('/'))) : parent,
     kind: name === '_index' ? 'collection' : 'page',
     bundle: isBundle ? path.slice(0, path.lastIndexOf('/')) : null,
@@ -137,7 +147,7 @@ export function expectsTranslation(page: PageEntry, folders: string[], site: Hug
 export function filterPages(all: PageEntry[], filter: PageFilter, site: HugoSite, translatable: (page: PageEntry) => boolean = () => true, now = Date.now()): PageEntry[] {
   const state = filter.draft === 'published' ? 'live' : filter.draft
   const text = fold(filter.text.trim())
-  const tags = filter.tags.map(fold)
+  const wanted = Object.entries(filter.terms).flatMap(([name, terms]) => terms.map((term) => [name, fold(term)] as const))
   const translated = new Set(all.filter((p) => p.language === filter.missingLanguage).map((p) => p.translationKey))
   return all
     .filter((p) =>
@@ -145,7 +155,7 @@ export function filterPages(all: PageEntry[], filter: PageFilter, site: HugoSite
       && (!filter.folder || (filter.folder === MAIN_SECTIONS ? inMainSections(p, site) : inFolder(p, filter.folder)))
       && (!filter.language || p.language === filter.language)
       && (filter.draft === 'all' || pageState(p, site, now) === state)
-      && tags.every((tag) => p.tags.some((t) => fold(t) === tag))
+      && wanted.every(([name, term]) => p.terms[name]?.some((t) => fold(t) === term))
       && (!filter.from || (p.date !== null && p.date >= filter.from))
       && (!filter.to || (p.date !== null && p.date <= filter.to))
       && (!filter.missingLanguage || (translatable(p) && !translated.has(p.translationKey))))
