@@ -331,8 +331,8 @@ export class HomeView extends ItemView {
     this.termsEl.toggle(this.hasTerms)
     this.columnEl.toggle(column)
     // Without the room for a column the chart goes above the list. Hiding the column hides the chart too.
-    if (column && this.activity.el.parentElement !== this.columnEl) this.columnEl.prepend(this.activity.el)
-    else if (!roomy && this.activity.el.parentElement !== this.mainEl) this.mainEl.insertBefore(this.activity.el, this.toolbar)
+    if (column) this.activity.place(this.columnEl, this.columnEl.firstElementChild as HTMLElement | null, true)
+    else if (!roomy) this.activity.place(this.mainEl, this.toolbar, false)
     this.activity.el.toggle(column || !roomy)
     this.columnButton.toggle(roomy)
     this.columnButton.setAttribute('aria-expanded', String(column))

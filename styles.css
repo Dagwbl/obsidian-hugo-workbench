@@ -311,6 +311,9 @@ button.hwb-shortcode-button:hover { background: var(--background-modifier-active
 .hwb-activity-head h6 { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-medium); }
 .hwb-activity { display: flex; gap: 2px; overflow: hidden; }
 .hwb-activity-week { display: flex; flex: 1 0 11px; flex-direction: column; gap: 2px; max-width: 16px; }
+.hwb-activity.is-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.is-calendar .hwb-activity-day { aspect-ratio: auto; height: 14px; }
+.hwb-activity-weekday { color: var(--text-faint); font-size: var(--font-ui-smaller); line-height: 1.4; text-align: center; }
 .hwb-activity-month { height: 16px; overflow: visible; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1; white-space: nowrap; width: 0; }
 /* One hue, from the theme's surface to its accent, so it follows light and dark. */
 .hwb-activity-day { aspect-ratio: 1; border-radius: 2px; background: var(--background-modifier-border); }
@@ -318,9 +321,9 @@ button.hwb-shortcode-button:hover { background: var(--background-modifier-active
 .hwb-activity-day[data-level='2'] { background: color-mix(in oklab, var(--interactive-accent) 60%, var(--background-primary)); }
 .hwb-activity-day[data-level='3'] { background: color-mix(in oklab, var(--interactive-accent) 80%, var(--background-primary)); }
 .hwb-activity-day[data-level='4'] { background: var(--interactive-accent); }
-.hwb-activity-day.is-future { background: none; }
-.hwb-activity .hwb-activity-day:not([data-level='0'], .is-future) { cursor: pointer; }
-.hwb-activity .hwb-activity-day:not(.is-future):hover { outline: 1px solid var(--text-normal); }
+.hwb-activity-day.is-outside { background: none; }
+.hwb-activity .hwb-activity-day:not([data-level='0'], .is-outside) { cursor: pointer; }
+.hwb-activity .hwb-activity-day:not(.is-outside):hover { outline: 1px solid var(--text-normal); }
 .hwb-activity .hwb-activity-day.is-picked { outline: 2px solid var(--text-normal); outline-offset: -1px; }
 .hwb-wide-input { width: 340px; max-width: 100%; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); }
 .setting-item.hwb-stacked { flex-wrap: wrap; }

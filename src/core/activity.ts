@@ -27,3 +27,11 @@ export function activityWeeks(pages: PageEntry[], today: string, weekStart: numb
     return { date: toDate(time), count, level: levelOf(count) }
   }))
 }
+
+/** The latest days up to today, in whole weeks. Days before and after them are null. */
+export function recentWeeks(pages: PageEntry[], today: string, weekStart: number, days: number): (ActivityDay | null)[][] {
+  const first = toDate(toTime(today) - (days - 1) * DAY)
+  return activityWeeks(pages, today, weekStart, Math.ceil(days / 7) + 1)
+    .map((week) => week.map((day) => (day && day.date >= first ? day : null)))
+    .filter((week) => week.some((day) => day !== null))
+}
