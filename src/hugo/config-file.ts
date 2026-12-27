@@ -31,7 +31,7 @@ export function siteFromConfig(files: Record<string, string>): HugoSite {
 }
 
 const CONFIG = /^(hugo|config)\.(toml|ya?ml|json)$/i
-const PART = /^(hugo|config|languages|params|module)\.(toml|ya?ml|json)$/i
+const PART = /^(hugo|config|languages|params|module|taxonomies)\.(toml|ya?ml|json)$/i
 
 export interface Files {
   /** Paths of the files and folders directly in a folder; "" is the top. */

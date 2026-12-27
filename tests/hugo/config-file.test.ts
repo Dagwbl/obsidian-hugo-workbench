@@ -32,7 +32,7 @@ describe('readSite', () => {
   it('finds the site at the top or in a folder, but not a theme example', async () => {
     expect(await readSite(vault({ 'hugo.toml': '', 'content/a.md': '' }))).toMatchObject({ contentDir: 'content' })
     expect(await readSite(vault({ 'my/blog/config.toml': TOML, 'my/blog/content/a.md': '', 'n.md': '' }))).toMatchObject({ contentDir: 'my/blog/content/zh' })
-    expect(await readSite(vault({ 'config/_default/hugo.toml': '', 'config/_default/languages.toml': '[fr]', 'content/a.md': '' }))).toMatchObject({ languages: [{ key: 'fr' }] })
+    expect(await readSite(vault({ 'config/_default/hugo.toml': '', 'config/_default/languages.toml': '[fr]', 'config/_default/taxonomies.toml': "series = 'series'", 'content/a.md': '' }))).toMatchObject({ languages: [{ key: 'fr' }], taxonomies: ['series'] })
     expect(await readSite(vault({ 'themes/x/hugo.toml': '', 'a/config.json': '{}', 'n.md': '' }))).toBeNull()
   })
 })

@@ -76,54 +76,14 @@ export function flatten(tree: Collection[], depth = 0): { collection: Collection
   return tree.flatMap((collection) => [{ collection, depth }, ...flatten(collection.children, depth + 1)])
 }
 
-/** The part of the tree that leads to what matches `text`, by title or folder name, and the folders to open to see it. */
-export function findCollections(tree: Collection[], text: string): { tree: Collection[]; open: string[] } {
+/** The part of the tree that leads to what matches `text`, by title or folder name. */
+export function findCollections(tree: Collection[], text: string): Collection[] {
   const wanted = text.trim().toLowerCase()
-  const open: string[] = []
-  const search = (nodes: Collection[]): Collection[] => nodes.flatMap((node) => {
-    const below = search(node.children)
-    if (below.length) {
-      open.push(node.folder)
-      return [{ ...node, children: below }]
-    }
+  return tree.flatMap((node) => {
+    const children = findCollections(node.children, text)
+    if (children.length) return [{ ...node, children }]
     // Something found by its own name keeps what is in it.
     const name = node.folder.slice(node.folder.lastIndexOf('/') + 1)
     return [node.title, name].some((value) => value.toLowerCase().includes(wanted)) ? [node] : []
   })
-  return { tree: search(tree), open }
-}
-
-export interface Weighed {
-  folder: string
-  /** The weight in every language it has a page in; 0 is none. */
-  weights: number[]
-}
-
-/**
- * The weights to write so that `moved` comes right before `before`, or last when that is null. `siblings` are in the order
- * they have now. Changes as few as it can: only the moved one if there is room, and never those behind it that have none.
- */
-export function planOrder(siblings: Weighed[], moved: string, before: string | null): { folder: string; weight: number }[] {
-  const item = siblings.find((s) => s.folder === moved)
-  if (!item || before === moved) return []
-  const order = siblings.filter((s) => s !== item)
-  const found = order.findIndex((s) => s.folder === before)
-  const at = found < 0 ? order.length : found
-  order.splice(at, 0, item)
-  if (order.every((s, i) => s === siblings[i])) return []
-
-  // Languages that disagree have no common order to fit into.
-  const weights = order.map((s) => (new Set(s.weights).size === 1 ? s.weights[0]! : NaN))
-  const [above, below] = [weights.slice(0, at), weights.slice(at + 1)]
-  if (above.every(Boolean) && !below.some(Number.isNaN)) {
-    const low = above.at(-1) ?? -Infinity
-    const high = below[0] || Infinity
-    // Below zero only where the others are too.
-    const from = low > -Infinity ? low : high > 0 ? 0 : high - 20
-    const weight = high === Infinity ? from + 10 : Math.floor((from + high) / 2)
-    if (weight !== 0 && weight > low && weight < high) return [{ folder: moved, weight }]
-  }
-  const last = Math.max(at, weights.findLastIndex((w) => w !== 0))
-  return order.slice(0, last + 1).map(({ folder }, i) => ({ folder, weight: (i + 1) * 10 }))
-    .filter(({ weight }, i) => weights[i] !== weight)
 }

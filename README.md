@@ -27,7 +27,7 @@
 
 </div>
 
-![The home page: collections and tags on the left, a year of activity and the list of posts on the right](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/home.png)
+![The home page: categories, series and tags on the left, the list of posts under a year of activity, and the details of one post on the right](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/home.png)
 
 > [!NOTE]
 > **You need Hugo 0.140 or later and Obsidian 1.7.2 or later.** Phones and tablets have no Hugo or Git, so there you can write and organize, but not preview, move posts or publish. Publishing also needs Git, with a branch that is connected to a remote and pushes without asking for a password.
@@ -43,17 +43,17 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 | Feature | Description |
 | --- | --- |
 | **Home page** | Start a post, preview or publish the site, and see every post in one list, under a year of activity. It can open by itself when Obsidian starts. |
-| **Filters** | Narrow the list by text, status (draft, scheduled, published, expired), tags, day, language or missing translation. |
+| **Filters** | Narrow the list by text, status (draft, scheduled, published, expired), category, series, tags, day, language or missing translation. |
 | **Post types** | Give your diary, notes or recipes their own button and command, with their own folder, filename and archetype. |
 | **Quick entries** | Add a timed line to today's diary without looking for the file. It is created if it does not exist. |
-| **Collections** | Browse your folders by the titles and order in their `_index.md` files, and create the ones that are missing. Drag to reorder them or to move a post, and right-click one for more. |
+| **Collections** | Browse your folders by the titles and order in their `_index.md` files, and create the ones that are missing. Right-click one in the file explorer to start a post in it. |
 | **Folder notes** | Click a folder to open its note: `index.md` or `_index.md` in your site, or a name you choose. With templates and overviews. Off until you turn it on. |
 | **Hidden files** | Leave themes, layouts, config and other files you do not write in out of the file explorer. Off until you turn it on. |
 | **Phone and tablet** | Write posts and diary entries, browse your posts, and use folder notes, without Hugo or Git. |
 | **Move with redirects** | Move a post to another collection, or rename or move a whole collection. Translations and images go along, and the old addresses keep working. |
 | **Folder for a post** | Turn a post into a folder that holds its images too. Its address stays the same. |
 | **Translations** | One button per language opens a translation, or creates it as a draft. |
-| **Post details** | Set draft and slug beside the note, see the live address, and check the title, description and required fields. |
+| **Post details** | Click a post on the home page, or open the panel beside a note, to set draft and slug, see the live address, and check the title, description and required fields. |
 | **Obsidian syntax** | Find wikilinks, pasted images, comments and broken links that your site would show wrongly, and convert links and images in one step. |
 | **New post** | Pick a folder, language and title. Your Hugo archetypes apply. |
 | **Live preview** | See the page as your theme renders it, beside the editor. Build errors show up there too. |

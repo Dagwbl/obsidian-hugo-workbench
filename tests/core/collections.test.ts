@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCollections, findCollections, flatten, planOrder, splitContent } from '../../src/core/collections'
+import { buildCollections, findCollections, flatten, splitContent } from '../../src/core/collections'
 import { buildPage } from '../../src/core/pages'
 import type { HugoSite } from '../../src/types'
 
@@ -57,70 +57,22 @@ describe('findCollections', () => {
     page('posts/garden/_index.md', 'title: Flowers'), page('posts/garden/roses/a.md'), page('posts/garden/tulips/a.md'), page('posts/tools/a.md'), page('diary/2026/a.md'),
   ])
   const tree = buildCollections(pages, collections, '', site)
-  const find = (text: string) => {
-    const found = findCollections(tree, text)
-    return { folders: flatten(found.tree).map(({ collection }) => collection.folder), open: found.open.sort() }
-  }
+  const find = (text: string) => flatten(findCollections(tree, text)).map(({ collection }) => collection.folder)
 
-  it('keeps the way to what it finds, and names the folders to open', () => {
-    expect(find(' ROSES ')).toEqual({ folders: ['posts', 'posts/garden', 'posts/garden/roses'], open: ['posts', 'posts/garden'] })
+  it('keeps the way to what it finds', () => {
+    expect(find(' ROSES ')).toEqual(['posts', 'posts/garden', 'posts/garden/roses'])
   })
 
   it('finds by title and by folder name, and keeps what is in a match', () => {
-    const all = { folders: ['posts', 'posts/garden', 'posts/garden/roses', 'posts/garden/tulips'], open: ['posts'] }
+    const all = ['posts', 'posts/garden', 'posts/garden/roses', 'posts/garden/tulips']
     expect(find('flower')).toEqual(all)
     expect(find('garden')).toEqual(all)
   })
 
   it('does not match the folders above, and leaves the tree itself alone', () => {
     const before = JSON.stringify(tree)
-    expect(find('diary').folders).toEqual(['diary', 'diary/2026'])
-    expect(find('nothing')).toEqual({ folders: [], open: [] })
+    expect(find('diary')).toEqual(['diary', 'diary/2026'])
+    expect(find('nothing')).toEqual([])
     expect(JSON.stringify(tree)).toBe(before)
-  })
-})
-
-describe('planOrder', () => {
-  const plan = (weights: Record<string, number | number[]>, moved: string, before: string | null) =>
-    Object.fromEntries(planOrder(Object.entries(weights).map(([folder, w]) => ({ folder, weights: [w].flat() })), moved, before).map((c) => [c.folder, c.weight]))
-
-  it('changes only the moved one when there is room', () => {
-    expect(plan({ a: 10, b: 20, c: 30 }, 'c', 'b')).toEqual({ c: 15 })
-    expect(plan({ a: 10, b: 20, c: 30 }, 'a', null)).toEqual({ a: 40 })
-    expect(plan({ a: 10, b: 20, c: 0 }, 'c', 'a')).toEqual({ c: 5 })
-    expect(plan({ a: 0, b: 0, c: 0 }, 'c', 'a')).toEqual({ c: 10 })
-    expect(plan({ a: -5, b: 3 }, 'b', 'a')).toEqual({ b: -15 })
-  })
-
-  it('numbers them again when there is no room, and leaves those without a weight at the end alone', () => {
-    expect(plan({ a: 1, b: 2, c: 3, d: 0 }, 'c', 'b')).toEqual({ a: 10, c: 20, b: 30 })
-    expect(plan({ a: 1, b: 2 }, 'b', 'a')).toEqual({ b: 10, a: 20 })
-    expect(plan({ a: 0, b: 0, c: 0, d: 0 }, 'a', 'c')).toEqual({ b: 10, a: 20 })
-    expect(plan({ a: 10, b: 10, c: 10 }, 'c', 'b')).toEqual({ c: 20, b: 30 })
-  })
-
-  it('numbers them again when languages disagree', () => {
-    expect(plan({ a: [10, 10], b: [20, 5], c: [30, 30] }, 'c', 'a')).toEqual({ c: 10, a: 20, b: 30 })
-  })
-
-  it('changes nothing when it stays where it is', () => {
-    expect(plan({ a: 1, b: 2 }, 'a', 'b')).toEqual({})
-    expect(plan({ a: 1, b: 2 }, 'b', null)).toEqual({})
-    expect(plan({ a: 1, b: 2 }, 'a', 'a')).toEqual({})
-  })
-
-  it('always gives the wanted order', () => {
-    let seed = 7
-    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n
-    for (let round = 0; round < 500; round++) {
-      const sorted = (list: { folder: string; weights: number[] }[]) => [...list].sort((a, b) => (a.weights[0] || Infinity) - (b.weights[0] || Infinity) || a.folder.localeCompare(b.folder))
-      const items = sorted(Array.from({ length: 2 + random(5) }, (_, i) => ({ folder: `f${i}`, weights: [random(3) ? random(9) - 2 : 0] })))
-      const moved = items[random(items.length)]!.folder
-      const others = items.map((s) => s.folder).filter((f) => f !== moved)
-      const at = random(others.length + 1)
-      const result = new Map(planOrder(items, moved, others[at] ?? null).map((c) => [c.folder, c.weight]))
-      const wanted = [...others.slice(0, at), moved, ...others.slice(at)]
-      expect(sorted(items.map((s) => ({ ...s, weights: [result.get(s.folder) ?? s.weights[0]!] }))).map((s) => s.folder), JSON.stringify([items, moved, at])).toEqual(wanted)
-    }
   })
 })

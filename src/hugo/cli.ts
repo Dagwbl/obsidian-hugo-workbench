@@ -1,3 +1,4 @@
+import { DEFAULT_TAXONOMIES } from '../core/pages'
 import { node } from '../node'
 import type { Env } from '../node'
 import type { HugoListRow, HugoSite, LanguageInfo } from '../types'
@@ -198,6 +199,8 @@ interface RawConfig {
   defaultcontentlanguage?: string
   mainsections?: string[] | null
   buildfuture?: boolean
+  /** From the singular name to the plural, which is what the front matter uses. */
+  taxonomies?: Record<string, string> | null
   buildexpired?: boolean
   themesdir?: string
   markup?: { goldmark?: {
@@ -207,6 +210,7 @@ interface RawConfig {
   } }
   languages?: Record<string, {
     label?: string; languagename?: string; weight?: number; contentdir?: string; disabled?: boolean
+    taxonomies?: Record<string, string> | null
   }> | null
   module?: { mounts?: RawMount[] | null; imports?: { path?: string }[] | null } | null
 }
@@ -267,12 +271,16 @@ export function parseHugoConfig(json: string): HugoSite {
   if (!languages.length) {
     languages.push({ key: defaultLanguage, label: defaultLanguage, weight: 0, contentDir: cleanDir(dirFor(defaultLanguage)) })
   }
+  // A language can have its own.
+  const taxonomies = [...new Set([raw, ...Object.values(raw.languages ?? {})].flatMap((part) => Object.values(part.taxonomies ?? {})))]
+  const usual = !raw.taxonomies || (taxonomies.length === DEFAULT_TAXONOMIES.length && DEFAULT_TAXONOMIES.every((name) => taxonomies.includes(name)))
   return {
     baseUrl: raw.baseurl ?? '',
     // Older versions report another language's folder as the main one.
     contentDir: languages.find((l) => l.key === defaultLanguage)?.contentDir ?? contentDir,
     defaultLanguage, languages,
     ...(raw.mainsections?.length ? { mainSections: raw.mainsections } : {}),
+    ...(!usual ? { taxonomies } : {}),
     ...(publishDir !== 'public' ? { publishDir } : {}),
     ...(raw.buildfuture ? { buildFuture: true } : {}),
     ...(raw.buildexpired ? { buildExpired: true } : {}),

@@ -14,6 +14,7 @@ const SHOWN = 8
 
 /** Moves a page, with its translations and its files, and keeps its old addresses working. */
 export class MovePostModal extends Modal {
+  private folder = ''
   private redirect: boolean
   private readonly versions: PageEntry[]
   private readonly clashing: string[]
@@ -26,7 +27,7 @@ export class MovePostModal extends Modal {
   private errorEl!: HTMLElement
   private moveButton!: HTMLButtonElement
 
-  constructor(private readonly plugin: HugoWorkbenchPlugin, private readonly page: PageEntry, private folder = '') {
+  constructor(private readonly plugin: HugoWorkbenchPlugin, private readonly page: PageEntry) {
     super(plugin.app)
     const { store } = plugin
     const { existing, conflicts } = store.statusOf(page)
@@ -46,7 +47,7 @@ export class MovePostModal extends Modal {
         this.changed()
       }
       text.inputEl.setAttribute('aria-label', 'Collection')
-      text.setPlaceholder('posts/note').setValue(this.folder).onChange(pick)
+      text.setPlaceholder('posts/note').onChange(pick)
       new FolderSuggest(this.app, text.inputEl, contentFolders(plugin), collectionTitles(plugin), pick)
     })
     this.listEl = contentEl.createDiv({ cls: 'hwb-move-list', attr: { 'aria-live': 'polite' } })
@@ -62,8 +63,6 @@ export class MovePostModal extends Modal {
     this.moveButton.addEventListener('click', () => void this.submit())
     buttons.createEl('button', { text: 'Cancel', attr: { type: 'button' } }).addEventListener('click', () => this.close())
     this.changed()
-    // Already picked, so the next step is the answer.
-    if (this.folder) window.setTimeout(() => this.moveButton.focus(), 0)
   }
 
   onClose() {

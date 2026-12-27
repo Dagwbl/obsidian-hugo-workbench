@@ -111,8 +111,8 @@ function quote(value: string): string {
   return JSON.stringify(value).replace(/[\u007f-\u009f\u2028\u2029\ufeff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 }
 
-function formatValue(value: string | boolean | number, inFlow = false, old?: Scalar, oldSource = ''): string {
-  if (typeof value !== 'string') return String(value)
+function formatValue(value: string | boolean, inFlow = false, old?: Scalar, oldSource = ''): string {
+  if (typeof value === 'boolean') return String(value)
   if (old?.type === Scalar.QUOTE_DOUBLE) return quote(value)
   if (old?.type === Scalar.QUOTE_SINGLE && !/[\p{C}\u2028\u2029]/u.test(value)) return `'${value.replace(/'/g, "''")}'`
   if (TIMESTAMP.test(oldSource) && TIMESTAMP.test(value)) return value
@@ -120,7 +120,7 @@ function formatValue(value: string | boolean | number, inFlow = false, old?: Sca
 }
 
 /** Replaces, or fills in, the value of an existing pair. */
-function replaceValue(source: string, pair: Pair, value: string | boolean | number, inFlow: boolean): string {
+function replaceValue(source: string, pair: Pair, value: string | boolean, inFlow: boolean): string {
   const node = pair.value
   if (node !== null && !isScalar(node)) throw new Error(isCollection(node) ? 'it holds a list or a group of fields' : 'it refers to another field')
   if (node && value !== '' && node.value === value) return source
@@ -143,14 +143,14 @@ function replaceValue(source: string, pair: Pair, value: string | boolean | numb
   return source.slice(0, from) + formatValue(value, inFlow, node, old) + headerComment + source.slice(from + old.length)
 }
 
-function appendPair(source: string, map: YAMLMap | null, key: string, value: string | boolean | number, eol: string): string {
+function appendPair(source: string, map: YAMLMap | null, key: string, value: string | boolean, eol: string): string {
   if (map?.flow) throw new Error('the front matter is written inside { }')
   const first = map?.srcToken?.type === 'block-map' ? map.srcToken.indent : 0
   return `${source}${' '.repeat(first)}${formatValue(key)}: ${formatValue(value)}${eol}`
 }
 
 /** Changes one top-level YAML or TOML scalar and nothing else in the text. Throws on JSON, invalid front matter or a non-scalar existing value. */
-export function setFrontMatterValue(text: string, key: string, value: string | boolean | number): string {
+export function setFrontMatterValue(text: string, key: string, value: string | boolean): string {
   const block = findBlock(text)
   const { format, start, end, eol } = block
   if (format === 'none') {
@@ -251,11 +251,11 @@ function listInYaml(source: string, key: string, values: string[], flow: string,
   return edited
 }
 
-function editToml(source: string, data: Record<string, unknown>, key: string, value: string | boolean | number, eol: string) {
+function editToml(source: string, data: Record<string, unknown>, key: string, value: string | boolean, eol: string) {
   const name = findKey(Object.keys(data), key) ?? key
   const entries = topLevelEntries(source)
   const entry = entries.find((e) => e.key === name)
-  const format = (old = '') => typeof value !== 'string' ? String(value)
+  const format = (old = '') => typeof value === 'boolean' ? String(value)
     : /^'(?!'')/.test(old) && !/['\p{C}\u2028\u2029]/u.test(value) ? `'${value}'` : quote(value)
   if (entry) {
     const old = data[name]

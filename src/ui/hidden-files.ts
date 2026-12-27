@@ -5,7 +5,8 @@ import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
 
 const REVEALED = 'hwb-revealed-file'
-const EXPLORER_MENU = 'file-explorer-context-menu'
+/** What Obsidian calls the menu of the file explorer. */
+export const EXPLORER_MENU = 'file-explorer-context-menu'
 
 interface ExplorerItem { file: TAbstractFile; selfEl?: HTMLElement }
 

@@ -4,6 +4,7 @@ import { findHugo } from './hugo/cli'
 import type { PageEntry } from './types'
 import { FixContentModal } from './ui/content'
 import { loadNode, ON_COMPUTER } from './node'
+import { addExplorerMenu } from './ui/explorer-menu'
 import { FolderNotes } from './ui/folder-notes'
 import { HiddenFiles } from './ui/hidden-files'
 import { giveFolder, MovePostModal } from './ui/move'
@@ -105,6 +106,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
       this.store.start()
       this.folderNotes.start()
       this.hiddenFiles.start()
+      addExplorerMenu(this)
       void this.addSidebar()
       void this.replaceDashboard().then(() => { if (this.settings.homeAtStartup) return this.openHome() })
     })
@@ -140,9 +142,9 @@ export default class HugoWorkbenchPlugin extends Plugin {
   /** Another computer changed the settings, for example through Obsidian Sync. */
   async onExternalSettingsChange() {
     // What is on screen here stays as it is.
-    const { filter, openCollections } = this.settings
+    const { filter } = this.settings
     // Open windows hold on to this object, so it is filled anew instead of replaced.
-    Object.assign(this.settings, mergeSettings(await this.loadData() as Partial<WorkbenchSettings> | null), { filter, openCollections })
+    Object.assign(this.settings, mergeSettings(await this.loadData() as Partial<WorkbenchSettings> | null), { filter })
     this.registerPostTypes()
     this.settingTab.refresh()
     this.folderNotes.settingsChanged()

@@ -32,11 +32,11 @@ export class MoveCollectionModal extends Modal {
   private errorEl!: HTMLElement
   private moveButton!: HTMLButtonElement
 
-  constructor(private readonly plugin: HugoWorkbenchPlugin, private readonly folder: string, private readonly into: string | null = null) {
+  constructor(private readonly plugin: HugoWorkbenchPlugin, private readonly folder: string) {
     super(plugin.app)
     const { pages, collections } = plugin.store.content
     this.pages = [...pages, ...collections].filter((p) => inFolder(p, folder))
-    this.parent = into ?? parentOf(folder)
+    this.parent = parentOf(folder)
     this.name = nameOf(folder)
     // Nobody can have a link to a draft.
     this.redirect = this.pages.some((p) => !p.draft)
@@ -78,10 +78,7 @@ export class MoveCollectionModal extends Modal {
     this.moveButton.addEventListener('click', () => void this.submit())
     buttons.createEl('button', { text: 'Cancel', attr: { type: 'button' } }).addEventListener('click', () => this.close())
     this.changed()
-    window.setTimeout(() => {
-      if (this.into === null) nameField?.inputEl.select()
-      else this.moveButton.focus()
-    }, 0)
+    window.setTimeout(() => nameField?.inputEl.select(), 0)
   }
 
   onClose() {
@@ -187,7 +184,6 @@ export class MoveCollectionModal extends Modal {
     const { settings } = this.plugin
     const next = (value: string) => renamed(value, [{ from: this.folder, to: folder }])
     settings.filter.folder = next(settings.filter.folder)
-    settings.openCollections = settings.openCollections?.map(next) ?? null
     settings.translatedFolders = settings.translatedFolders.map(next)
     settings.excludedFolders = settings.excludedFolders.map((path) => renamed(path, renames))
     for (const type of settings.postTypes) type.path = next(type.path)
