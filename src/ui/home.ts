@@ -223,8 +223,13 @@ export class HomeView extends ItemView {
       }
       if (!ON_COMPUTER) return
       const actions = this.barEl.createDiv({ cls: 'hwb-actions' })
-      labelButton(actions, 'monitor-play', 'Preview', () => void plugin.openPreview()).dataset.focusKey = 'preview'
-      labelButton(actions, 'upload', 'Publish…', () => new PublishModal(plugin).open()).dataset.focusKey = 'publish'
+      // Only icons when there is little room.
+      const preview = labelButton(actions, 'monitor-play', 'Preview', () => void plugin.openPreview())
+      const publish = labelButton(actions, 'upload', 'Publish…', () => new PublishModal(plugin).open())
+      preview.dataset.focusKey = 'preview'
+      publish.dataset.focusKey = 'publish'
+      preview.setAttribute('aria-label', 'Preview the site')
+      publish.setAttribute('aria-label', 'Publish the site')
     })
   }
 
@@ -425,6 +430,7 @@ export class HomeView extends ItemView {
     this.clearButton.toggle(filtered)
 
     this.table.toggle(this.results.length > 0)
+    this.table.toggleClass('is-translating', this.filter.missingLanguage !== '')
     this.emptyEl.toggle(this.results.length === 0)
     this.emptyEl.setText(!store.ready ? 'Reading pages…'
       : all.length ? 'No pages match these filters.'
