@@ -1,4 +1,4 @@
-import { Plugin, requireApiVersion, WorkspaceTabs } from 'obsidian'
+import { addIcon, Plugin, removeIcon, WorkspaceTabs } from 'obsidian'
 import type { WorkspaceLeaf } from 'obsidian'
 import { findHugo } from './hugo/cli'
 import type { PageEntry } from './types'
@@ -12,9 +12,13 @@ import { giveFolder, MovePostModal } from './ui/move'
 import { NewCollectionModal } from './ui/new-collection'
 import { NewPostModal } from './ui/new-post'
 import { AddEntryModal, startPost } from './ui/post-type'
-import { HOME_VIEW, HomeView, OLD_DASHBOARD_VIEW } from './ui/home'
+import { HOME_ICON, HOME_VIEW, HomeView, OLD_DASHBOARD_VIEW } from './ui/home'
 import { NEW_OVERVIEW } from './ui/overview'
 import { PREVIEW_VIEW, PreviewView } from './ui/preview'
+import { PROBLEMS_VIEW, ProblemsView } from './ui/problems'
+import { addPropertyMenu } from './ui/property-menu'
+import { TranslationModal } from './ui/translations'
+import { insertResource } from './ui/resources'
 import { PublishModal } from './ui/publish'
 import { ServerHost } from './ui/server-host'
 import { mergeSettings, WorkbenchSettingTab } from './ui/settings'
@@ -54,14 +58,18 @@ export default class HugoWorkbenchPlugin extends Plugin {
     // Obsidian does not promise the quit event, for example when the window reloads.
     this.registerDomEvent(window, 'beforeunload', () => this.server.kill())
 
+    addIcon(HOME_ICON, '<path d="M50 5 89 27.5V72.5L50 95 11 72.5V27.5Z M35 31V69 M65 31V69 M35 50H65" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>')
+    this.register(() => removeIcon(HOME_ICON))
     this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, this))
+    this.registerView(PROBLEMS_VIEW, (leaf) => new ProblemsView(leaf, this))
     this.registerView(SIDEBAR_VIEW, (leaf) => new SidebarView(leaf, this))
     this.registerEditorSuggest(new ShortcodeSuggest(this))
     this.settingTab = new WorkbenchSettingTab(this)
     this.addSettingTab(this.settingTab)
 
-    this.addRibbonIcon('house', 'Open Hugo home', () => void this.openHome())
+    this.addRibbonIcon(HOME_ICON, 'Open Hugo home', () => void this.openHome())
     this.addCommand({ id: 'open-home', name: 'Open home', callback: () => void this.openHome() })
+    this.addCommand({ id: 'check-site', name: 'Check site for problems', callback: () => void this.openProblems() })
     this.addCommand({ id: 'open-post-details', name: 'Open post details', callback: () => void this.openSidebar() })
     this.addCommand({ id: 'new-post', name: 'New post', callback: () => new NewPostModal(this).open() })
     this.addCommand({ id: 'new-collection', name: 'New collection', callback: () => new NewCollectionModal(this).open() })
@@ -73,6 +81,16 @@ export default class HugoWorkbenchPlugin extends Plugin {
       this.addCommand({ id: 'publish', name: 'Publish changes', callback: () => new PublishModal(this).open() })
       this.addCommand({ id: 'toggle-server', name: 'Start or stop server', callback: () => void this.server.toggle() })
     }
+    this.addCommand({
+      id: 'translate-post', name: 'Translate post',
+      checkCallback: (checking) => {
+        const page = this.store.get(this.app.workspace.getActiveFile()?.path ?? '')
+        if (!page || this.store.site.languages.length < 2) return false
+        if (!checking) new TranslationModal(this, page).open()
+        return true
+      },
+    })
+    this.addPostCommand('insert-resource', 'Insert image or file', (page) => insertResource(this, page))
     this.addPostCommand('convert-content', 'Convert links and images for Hugo', (page) => new FixContentModal(this, page.path).open())
     this.addCommand({ id: 'refresh', name: 'Refresh pages', callback: () => void this.store.reload() })
 
@@ -109,6 +127,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
       this.folderNotes.start()
       this.hiddenFiles.start()
       addExplorerMenu(this)
+      addPropertyMenu(this)
       void this.addSidebar()
       void this.replaceDashboard().then(() => { if (this.settings.homeAtStartup) return this.openHome() })
     })
@@ -156,18 +175,14 @@ export default class HugoWorkbenchPlugin extends Plugin {
 
   /** Null when none was ever set on this computer. */
   private get ownHugoPath(): string | null {
-    const value: unknown = requireApiVersion('1.8.7') ? this.app.loadLocalStorage(HUGO_PATH_KEY) : this.settings.hugoPath
+    const value: unknown = this.app.loadLocalStorage(HUGO_PATH_KEY)
     return typeof value === 'string' ? value : null
   }
 
   get hugoPath(): string { return this.ownHugoPath ?? '' }
 
   set hugoPath(path: string) {
-    if (requireApiVersion('1.8.7')) this.app.saveLocalStorage(HUGO_PATH_KEY, path)
-    else {
-      this.settings.hugoPath = path
-      void this.saveSettings()
-    }
+    this.app.saveLocalStorage(HUGO_PATH_KEY, path)
   }
 
   /** Before 0.3 the path was saved with the other settings. Takes it over if it works on this computer. */
@@ -198,6 +213,17 @@ export default class HugoWorkbenchPlugin extends Plugin {
     setting.openTabById(this.manifest.id)
   }
 
+  async openProblems() {
+    const { workspace } = this.app
+    let leaf = workspace.getLeavesOfType(PROBLEMS_VIEW)[0]
+    if (!leaf) {
+      leaf = workspace.getLeaf('tab')
+      await leaf.setViewState({ type: PROBLEMS_VIEW, active: true })
+    }
+    await workspace.revealLeaf(leaf)
+    if (leaf.view instanceof ProblemsView) await leaf.view.scan()
+  }
+
   async openHome() {
     const { workspace } = this.app
     let leaf = workspace.getLeavesOfType(HOME_VIEW)[0]
@@ -220,7 +246,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
 
   /** Puts the icon of the post details in the right sidebar, once on each device. After that, closing it means that it is not wanted. */
   private async addSidebar() {
-    if (requireApiVersion('1.8.7') ? this.app.loadLocalStorage(PANEL_KEY) : this.settings.panelAdded) return
+    if (this.app.loadLocalStorage(PANEL_KEY)) return
     const { workspace } = this.app
     if (!workspace.getLeavesOfType(SIDEBAR_VIEW).length) {
       const others: WorkspaceLeaf[] = []
@@ -238,11 +264,7 @@ export default class HugoWorkbenchPlugin extends Plugin {
       const main = workspace.getActiveViewOfType(SidebarView) && workspace.getMostRecentLeaf(workspace.rootSplit)
       if (main) workspace.setActiveLeaf(main)
     }
-    if (requireApiVersion('1.8.7')) this.app.saveLocalStorage(PANEL_KEY, true)
-    else {
-      this.settings.panelAdded = true
-      await this.saveSettings()
-    }
+    this.app.saveLocalStorage(PANEL_KEY, true)
   }
 
   private async openSidebar() {

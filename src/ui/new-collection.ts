@@ -88,11 +88,11 @@ export class NewCollectionModal extends Modal {
     if (!folder || (this.start && this.folder === this.start)) return { problem: '' }
     const issue = folderProblem(folder)
     if (issue) return { problem: issue }
-    const post = store.content.pages.find((p) => p.bundle && `${folder}/`.startsWith(`${p.translationKey.slice(0, -'index'.length)}`))
+    const post = store.content.pages.find((p) => p.bundle && `${folder}/`.startsWith(`${p.pathKey.slice(0, -'index'.length)}`))
     if (post) return { problem: `${folder} belongs to the post "${post.title}".` }
     const path = newPostPath(store.site, this.language, folder, '_index')
-    const { language, translationKey } = buildPage(path, '', store.site)
-    const existing = store.all.find((p) => p.translationKey === translationKey && p.language === language)
+    const { language, pathKey } = buildPage(path, '', store.site)
+    const existing = store.all.find((p) => p.pathKey === pathKey && p.language === language)
     return existing ? { problem: `${existing.path} already exists.` } : { folder, path }
   }
 

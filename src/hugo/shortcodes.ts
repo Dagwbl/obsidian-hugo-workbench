@@ -2,9 +2,7 @@ import { readShortcode, shortcodeName } from '../core/shortcodes'
 import type { Shortcode } from '../core/shortcodes'
 import { node } from '../node'
 import type { Files } from './config-file'
-
-/** A folder with templates, and where Hugo mounts it. */
-export interface TemplateFolder { folder: string; target: string; from: 'site' | 'theme'; module?: string }
+import type { Mount } from './mounts'
 
 /** For folders that may be outside the vault. */
 export const diskFiles: Files = {
@@ -19,20 +17,11 @@ export const diskFiles: Files = {
   read: (path) => node.fs.promises.readFile(path, 'utf8'),
 }
 
-/** Reads the output of "hugo config mounts": one JSON object after the other, the site first and then its themes. */
-export function parseMounts(output: string): TemplateFolder[] {
-  const modules = output.slice(output.search(/^\{/m)).split(/^\}\s*$/m).filter((part) => part.trim()).map((part) => JSON.parse(`${part}}`) as { path?: string; dir?: string; mounts?: { source?: string; target?: string }[] | null })
-  return modules.flatMap(({ path, dir, mounts }, i) => (mounts ?? []).flatMap(({ source, target }) => {
-    if (!dir || !source || !target || !/^layouts(?:\/|$)/.test(target.replaceAll('\\', '/'))) return []
-    return [{ folder: node.path.resolve(dir, source).replaceAll('\\', '/'), target: target.replaceAll('\\', '/'), ...(i ? { from: 'theme' as const, module: path } : { from: 'site' as const }) }]
-  }))
-}
-
 /** The shortcodes in these folders. The folder was called "shortcodes" until Hugo 0.146, which reads both. */
-export async function findShortcodes(source: Files, folders: TemplateFolder[]): Promise<Shortcode[]> {
+export async function findShortcodes(source: Files, folders: Mount[]): Promise<Shortcode[]> {
   const found: Shortcode[] = []
   const seen = new Set<string>()
-  const add = async (folder: string, inside: string, { from, module }: TemplateFolder, depth = 0) => {
+  const add = async (folder: string, inside: string, { from, module }: Mount, depth = 0) => {
     const { files, folders: deeper } = await source.list(folder).catch(() => ({ files: [], folders: [] }))
     for (const path of files.sort()) {
       const name = shortcodeName(inside + path.slice(path.lastIndexOf('/') + 1))

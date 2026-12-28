@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildsUrl, Git, NotPushedError, parseStatus } from '../../src/publish/git'
+import { buildsUrl, Git, NotPushedError, parseStatus, reviewKey } from '../../src/publish/git'
 import { tempDir, write } from '../hugo/helpers'
 
 // Windows does not allow quotes or stars in filenames.
@@ -149,3 +149,39 @@ it.each([
   ['git@github.com:me/site.git', 'https://github.com/me/site/actions'],
   ['https://gitlab.com/me/site.git', null],
 ])('finds the build page for %s', (remote, url) => { expect(buildsUrl(remote)).toBe(url) })
+
+describe('publication review', () => {
+  it('rejects a changed file or branch before staging or pushing', async () => {
+    const { dir, remote, site } = await setup('blog')
+    const repo = await Git.open(site)
+    const paths = ['content/a.md']
+    await write(join(site, paths[0]!), 'reviewed')
+    const before = git(dir, 'rev-parse', 'HEAD')
+    const status = await repo.status()
+    expect(status.head).toBe(before)
+    const review = { state: reviewKey(await repo.reviewState(status), paths), signal: new AbortController().signal }
+    await write(join(site, paths[0]!), 'changed after review')
+    await expect(repo.publish(paths, 'test', undefined, review)).rejects.toThrow(/changed after review/)
+    const updated = { ...review, state: reviewKey(await repo.reviewState(await repo.status()), paths) }
+    git(dir, 'checkout', '-qb', 'other', '--track', 'origin/main')
+    await expect(repo.publish(paths, 'test', undefined, updated)).rejects.toThrow(/changed after review/)
+    expect(git(dir, 'diff', '--cached', '--name-only')).toBe('')
+    expect(git(remote, 'rev-parse', 'main')).toBe(before)
+  })
+
+  it('supports cancellation and commits only reviewed paths to a local test remote', async () => {
+    const { dir, remote } = await setup()
+    const repo = await Git.open(dir)
+    await write(join(dir, 'content/a.md'), 'publish this')
+    await write(join(dir, 'content/b.md'), 'leave this')
+    const paths = ['content/a.md']
+    const state = reviewKey(await repo.reviewState(await repo.status()), paths)
+    const controller = new AbortController()
+    controller.abort()
+    await expect(repo.publish(paths, 'test', undefined, { state, signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(repo.publish(['content/b.md'], 'test', undefined, { state, signal: new AbortController().signal })).rejects.toThrow(/changed after review/)
+    await repo.publish(paths, 'reviewed', undefined, { state, signal: new AbortController().signal })
+    expect(filesIn(remote, 'main')).toEqual(paths)
+    expect(git(remote, 'log', '-1', '--format=%s')).toBe('reviewed')
+  })
+})

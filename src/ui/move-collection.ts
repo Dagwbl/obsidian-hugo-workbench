@@ -102,7 +102,7 @@ export class MoveCollectionModal extends Modal {
     if (inFolder({ folder }, this.folder)) return { problem: 'A collection cannot go inside itself.' }
     const problem = moveProblem([], folder, store.content.pages)
     if (problem) return { problem }
-    const twin = store.content.pages.find((p) => p.translationKey === folder)
+    const twin = store.content.pages.find((p) => p.pathKey === folder)
     if (twin) return { problem: `${twin.path} already uses this address.` }
 
     // Languages may each have a content folder of their own.

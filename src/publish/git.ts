@@ -8,6 +8,7 @@ export interface Change {
 }
 
 export interface RepoStatus {
+  head: string
   branch: string
   /** For example "origin/main". */
   upstream: string
@@ -16,6 +17,18 @@ export interface RepoStatus {
   unpushed: string[]
   /** Build page of the host, when it is known. */
   buildsUrl: string | null
+}
+
+export interface ReviewState {
+  branch: string
+  files: Map<string, string>
+}
+
+/** Changes to unticked workspace files (e.g. pane layout) do not affect the site build. */
+export function reviewKey(state: ReviewState, paths: string[]) {
+  const selected = new Set(paths)
+  const files = [...state.files].filter(([path]) => selected.has(path) || !/(^|\/)\.obsidian\//.test(path))
+  return JSON.stringify([state.branch, paths, files])
 }
 
 export type PublishStep = 'commit' | 'sync' | 'push'
@@ -51,6 +64,7 @@ export class Git {
     const tracked = await this.succeeds(['rev-parse', '-q', '--verify', '@{upstream}'])
     const log = await this.git(['log', '--format=%s', tracked ? '@{upstream}..HEAD' : 'HEAD'])
     return {
+      head: /(?:^|\0)# branch\.oid ([^\0]+)/.exec(out)?.[1] ?? '',
       branch,
       upstream,
       changes: changes.filter(({ path }) => path.startsWith(this.prefix)).map((c) => ({ ...c, path: c.path.slice(this.prefix.length) })),
@@ -59,10 +73,30 @@ export class Git {
     }
   }
 
+  /** Status alone cannot distinguish two edits to an already changed file. */
+  async reviewState(status: RepoStatus): Promise<ReviewState> {
+    const stamps = await Promise.all(status.changes.map(async ({ path, kind }) => {
+      const stat = await node.fs.promises.lstat(node.path.join(this.top, this.prefix, path), { bigint: true })
+        .catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT') return null
+          throw error
+        })
+      return [path, [kind, stat?.size, stat?.mtimeNs, stat?.ctimeNs, stat?.ino].join('/')] as const
+    }))
+    return { branch: JSON.stringify([status.branch, status.head, status.upstream, status.unpushed]), files: new Map(stamps) }
+  }
+
   /** Commits exactly these paths, brings in what is new on the remote, and pushes the current branch. */
-  async publish(paths: string[], message: string, onStep: (step: PublishStep) => void = () => {}): Promise<void> {
-    const { branch } = await this.status()
+  async publish(paths: string[], message: string, onStep: (step: PublishStep) => void = () => {}, review?: { state: string; signal: AbortSignal }): Promise<void> {
+    const status = await this.status()
+    const { branch } = status
     const { remote, ref } = await this.upstream(branch)
+    if (review) {
+      if (reviewKey(await this.reviewState(status), paths) !== review.state) {
+        throw new Error('The files or branch changed after review. Check the selection and review again.')
+      }
+      review.signal.throwIfAborted()
+    }
     if (paths.length) {
       onStep('commit')
       const list = paths.map((path) => `${this.prefix}${path}\0`).join('')

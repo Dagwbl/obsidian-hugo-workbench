@@ -6,7 +6,7 @@ import { expect, it } from 'vitest'
 import { applyFixes, checkContent } from '../../src/core/content'
 import type { ContentContext } from '../../src/core/content'
 import { parseFrontMatter } from '../../src/core/frontmatter'
-import { buildPage, pageState } from '../../src/core/pages'
+import { buildPage, pageState, translationStatus } from '../../src/core/pages'
 import { findHugo, HugoCli } from '../../src/hugo/cli'
 import { tempDir } from './helpers'
 
@@ -37,7 +37,7 @@ async function open(root: string, files: string[]) {
     pageAt: (p) => pages.get(p), exists: (p) => files.includes(p),
     resolve: (link) => files.find((f) => [`/${f}`, `/${f}`.replace(/\.md$/, '')].some((x) => x.endsWith(`/${link}`))) ?? null,
     staticAddress: (p) => (p.startsWith('static/') ? p.slice(7) : null),
-    isPublished: (address) => Promise.any(['static', 'assets', 'content'].map((d) => access(join(root, d, address)))).then(() => true, () => false),
+    isPublished: (address, tree) => Promise.any((tree && tree !== 'published' ? [tree] : ['static', 'content']).map((d) => access(join(root, d, address)))).then(() => true, () => false),
     place: (p, folder) => Promise.resolve({ path: `${folder}/${p.slice(p.lastIndexOf('/') + 1)}`, copy: true }),
   })
   return { cli, site, pages, context }
@@ -96,4 +96,58 @@ it('agrees with Hugo on what is online', async () => {
     expect(pageState(page, site) === 'live', path).toBe(online)
   }
   expect([...pages.values()].map((p) => pageState(p, site))).toEqual(['live', 'scheduled', 'scheduled', 'expired', 'draft'])
+})
+
+it('matches heading fragments in the HTML Hugo actually emits', async () => {
+  const body = [
+    '## A [link](https://example.org) and a `word`', '## 中文', '## 中文',
+    '## Explicit {#MixedCase}', '## My _test_', '## !!!', 'Setext heading', '=============',
+  ].join('\n\n').replace('heading\n\n=', 'heading\n=')
+  const files = { 'hugo.toml': 'baseURL = "https://example.org/"', 'layouts/single.html': LAYOUT, 'content/article.md': body }
+  const root = await tempDir(files)
+  const { context } = await open(root, Object.keys(files))
+  await promisify(execFile)(binary, ['-d', 'out'], { cwd: root })
+  const html = await readFile(join(root, 'out/article/index.html'), 'utf8')
+  const anchors = [...html.matchAll(/<h\d id="([^"]+)"/g)].map((m) => m[1]!)
+  expect(anchors).toHaveLength(7)
+  const links = anchors.map((id) => `[go](#${encodeURIComponent(id)})`).join(' ')
+  expect(await checkContent(body + '\n\n' + links, 0, context('content/article.md'))).toEqual([])
+})
+
+it('repairs static URLs without dropping titles, queries or fragments', async () => {
+  const body = '![photo](images/photo.png?v=2#detail "Caption")'
+  const files = {
+    'hugo.toml': 'baseURL = "https://example.org/blog/"', 'layouts/single.html': LAYOUT,
+    'content/post.md': body, 'static/images/photo.png': 'file',
+  }
+  const root = await tempDir(files)
+  const { context } = await open(root, Object.keys(files))
+  const problems = await checkContent(body, 0, context('content/post.md'))
+  const repaired = applyFixes(body, problems.flatMap((problem) => problem.fix ?? []))
+  await writeFile(join(root, 'content/post.md'), repaired)
+  await promisify(execFile)(binary, ['-d', 'out'], { cwd: root })
+  const html = await readFile(join(root, 'out/post/index.html'), 'utf8')
+  expect(html).toContain('src="/blog/images/photo.png?v=2#detail"')
+  expect(html).toContain('title="Caption"')
+  await access(join(root, 'out/images/photo.png'))
+})
+
+it('matches Hugo translations across sections and localized bundle names', async () => {
+  const files = {
+    'hugo.toml': 'defaultContentLanguage = "en"\n[languages.en]\n[languages.fr]\n',
+    'layouts/page.html': '{{ range .Translations }}{{ .RelPermalink }}{{ end }}',
+    'content/travel/trip.md': '---\ntranslationKey: journey\n---\n',
+    'content/notes/voyage/index.fr.md': '+++\ntranslationKey = "journey"\n+++\n',
+  }
+  const root = await tempDir(files)
+  const { site, pages } = await open(root, Object.keys(files))
+  await promisify(execFile)(binary, ['-d', 'out'], { cwd: root })
+  const en = pages.get('content/travel/trip.md')!
+  const fr = pages.get('content/notes/voyage/index.fr.md')!
+  for (const [from, to] of [[en, fr], [fr, en]] as const) {
+    const status = translationStatus(from, [...pages.values()], site)
+    expect(status.existing[to.language]).toBe(to.path)
+    const html = await readFile(join(root, 'out', new URL(from.permalink!, 'https://h.io').pathname, 'index.html'), 'utf8')
+    expect(html.trim()).toBe(new URL(to.permalink!, 'https://h.io').pathname)
+  }
 })

@@ -1,13 +1,17 @@
-import { Component, debounce, Notice, setIcon, ToggleComponent } from 'obsidian'
+import { Component, debounce, Modal, Notice, setIcon, ToggleComponent } from 'obsidian'
 import type { App } from 'obsidian'
 import { checkPage, slugify } from '../core/checks'
 import { collectionPage } from '../core/collections'
 import type { ContentProblem } from '../core/content'
-import { asText, getField, parseFrontMatter } from '../core/frontmatter'
+import { asText, getField, parseFrontMatter, setFrontMatterValue } from '../core/frontmatter'
 import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
 import type { CheckResult, PageEntry, ParsedFrontMatter } from '../types'
-import { editValue } from './actions'
+import { taxonomiesOf } from '../core/pages'
+import { TranslationModal } from './translations'
+import { renderTerms } from './term-editor'
+import { localTime, timestamp } from '../core/properties'
+import { editValue, saveOpenEditors } from './actions'
 import { renderLanguageChips, renderState, stateNote } from './chips'
 import { FixContentModal, openAtLine, pageProblems, renderProblems, skipCheck } from './content'
 import { MovePostModal } from './move'
@@ -32,7 +36,7 @@ export class PostDetails extends Component {
   readonly refresh = debounce(() => void this.update(), 150)
 
   /** `current` names the post to show, or null for none. `onShown` hears what is on screen, and its file's text. */
-  constructor(private readonly el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin, private readonly current: () => string | null, private readonly onShown: (page: PageEntry | null, text: string) => void = () => {}) {
+  constructor(private readonly el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin, private readonly current: () => string | null, private readonly onShown: (page: PageEntry | null, text: string) => void = () => {}, private readonly checksEl: HTMLElement = el) {
     super()
     this.app = plugin.app
     el.addClass('hwb-details')
@@ -69,18 +73,25 @@ export class PostDetails extends Component {
       return
     }
     const page = store.build(file.path, text)
-    const problems = await pageProblems(this.plugin, page, text)
     if (request !== this.request) return
-    // Do not wipe a slug while it is being typed. Leaving the field refreshes again.
-    if (this.shownPath === file.path && this.isEditingSlug()) {
+    // Keep unfinished slug and taxonomy edits until the user finishes or cancels.
+    if (this.shownPath === file.path && (this.isEditingSlug() || this.el.querySelector('.hwb-term-editor'))) {
       this.refreshSkipped = true
       return
     }
     const fm = parseFrontMatter(text)
     this.refreshSkipped = false
     this.rendering = true
-    try { keepFocus(this.el, () => this.render(page, fm, problems)) } finally { this.rendering = false }
+    if (this.shownPath !== page.path) this.showChecks = false
+    if (this.checksEl !== this.el) this.checksEl.empty()
+    try { keepFocus(this.el, () => this.render(page, fm)) } finally { this.rendering = false }
     this.onShown(page, text)
+    try {
+      const problems = await pageProblems(this.plugin, page, text, fm)
+      if (request === this.request) this.renderChecks(page, fm, problems)
+    } catch (e) {
+      if (request === this.request) this.checksEl.createDiv({ cls: 'hwb-hint', text: messageOf(e) })
+    }
   }
 
   /** Removing a focused field fires its blur event, which must not start another render. */
@@ -94,6 +105,7 @@ export class PostDetails extends Component {
   }
 
   private renderEmpty(message: string) {
+    this.checksEl.empty()
     this.shownPath = null
     this.slugInput = null
     this.el.empty()
@@ -101,7 +113,7 @@ export class PostDetails extends Component {
     this.onShown(null, '')
   }
 
-  private render(page: PageEntry, fm: ParsedFrontMatter, problems: ContentProblem[]) {
+  private render(page: PageEntry, fm: ParsedFrontMatter) {
     this.el.empty()
     this.shownPath = page.path
 
@@ -121,21 +133,76 @@ export class PostDetails extends Component {
       notice.createSpan({ cls: 'hwb-notice-text', text: locked })
     }
 
+    if (!locked) this.editButton(title, page, fm, 'title', 'Edit title')
+    this.rows = this.el.createDiv({ cls: 'hwb-rows' })
+    this.renderDraft(page, !!locked)
+    if (page.draft && getField(fm.data, 'draft') === undefined) this.remark('Inherited draft. Turning this off overrides it for this post.')
+    const date = this.row('Publish time')
+    const time = page.publishAt === null ? 'Unset' : new Date(page.publishAt).toLocaleString(undefined, {
+      year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    })
+    date.createSpan({ cls: 'hwb-url', text: time })
+    if (!locked) this.editButton(date, page, fm, 'publishDate', 'Set publication time')
+    if (this.plugin.store.content.pages.some((p) => p.path === page.path)) this.renderCollection(page)
+    for (const name of taxonomiesOf(this.plugin.store.site)) {
+      const row = this.row(name.charAt(0).toUpperCase() + name.slice(1))
+      renderTerms(row, this.plugin, page, fm, name, !!locked, this.refresh)
+    }
+    if (this.plugin.store.site.languages.length > 1) {
+      const languages = this.row('Languages')
+      renderLanguageChips(languages, this.plugin, page)
+      iconButton(languages, 'languages', 'Translate post', () => new TranslationModal(this.plugin, page).open()).dataset.focusKey = 'translate'
+    }
+    if (page.translationKey) this.row('Translation key').createSpan({ cls: 'hwb-url', text: page.translationKey })
+    this.renderSlug(page, fm, !!locked)
     if (ON_COMPUTER) {
+      this.renderUrl(page)
       const actions = this.el.createDiv({ cls: 'hwb-buttons' })
       labelButton(actions, 'monitor-play', 'Preview', () => void this.plugin.openPreview(page.path)).dataset.focusKey = 'preview'
       labelButton(actions, 'upload', 'Publish…', () => new PublishModal(this.plugin, page.path).open()).dataset.focusKey = 'publish'
     }
+  }
 
-    this.renderChecks(page, fm, problems)
-
-    this.rows = this.el.createDiv({ cls: 'hwb-rows' })
-    if (ON_COMPUTER) this.renderUrl(page)
-    this.renderSlug(page, fm, !!locked)
-    // Not for a Markdown file that is part of another post.
-    if (this.plugin.store.content.pages.some((p) => p.path === page.path)) this.renderCollection(page)
-    if (this.plugin.store.site.languages.length > 1) renderLanguageChips(this.row('Languages'), this.plugin, page)
-    this.renderDraft(page, !!locked)
+  private editButton(parent: HTMLElement, page: PageEntry, fm: ParsedFrontMatter, key: 'title' | 'publishDate', label: string) {
+    const original = getField(fm.data, key)
+    const initial = key === 'title' ? page.title : localTime(new Date(page.publishAt ?? Date.now()).toISOString())
+    iconButton(parent, 'pencil', label, () => {
+      const file = this.app.vault.getFileByPath(page.path)
+      if (!file) return void new Notice('This post has moved.')
+      const modal = new Modal(this.app)
+      modal.setTitle(label)
+      const input = modal.contentEl.createEl('input', { value: initial, cls: 'hwb-post-input', attr: {
+        type: key === 'title' ? 'text' : 'datetime-local', step: '1', 'aria-label': label,
+      } })
+      if (key === 'publishDate') modal.contentEl.createDiv({ cls: 'hwb-hint', text: 'Local time. Draft status still applies. Your host must build the site to publish.' })
+      const error = modal.contentEl.createDiv({ cls: 'hwb-error', attr: { role: 'alert' } })
+      const buttons = modal.contentEl.createDiv({ cls: 'modal-button-container' })
+      const save = buttons.createEl('button', { cls: 'mod-cta', text: 'Save' })
+      buttons.createEl('button', { text: 'Cancel' }).onclick = () => modal.close()
+      save.onclick = () => {
+        if (input.value === initial && original !== undefined) return modal.close()
+        save.disabled = true
+        const submit = async () => {
+          const value = key === 'title' ? input.value.trim() : timestamp(input.value)
+          if (!value) throw new Error('Enter a title.')
+          await saveOpenEditors(this.app, file)
+          if (file.path !== page.path || this.app.vault.getFileByPath(page.path) !== file) throw new Error('This post has moved.')
+          await this.app.vault.process(file, (text) => {
+            const current = getField(parseFrontMatter(text).data, key)
+            if (JSON.stringify(current) !== JSON.stringify(original)) throw new Error('This field changed. Reopen it to review the new value.')
+            return setFrontMatterValue(text, key, value)
+          })
+          modal.close()
+        }
+        void submit().catch((e: unknown) => {
+          error.setText(messageOf(e))
+          save.disabled = false
+        })
+      }
+      modal.open()
+      input.focus()
+      if (key === 'title') input.select()
+    }).dataset.focusKey = key
   }
 
   private rows!: HTMLElement
@@ -240,8 +307,7 @@ export class PostDetails extends Component {
     if (isWebUrl(url)) iconButton(row, 'external-link', 'Open in browser', () => window.open(url)).dataset.focusKey = 'browse'
   }
 
-  /** Whether the checks that passed are unfolded. */
-  private showPassed = false
+  private showChecks = false
 
   /** What needs a look comes first. What is fine takes one line. */
   private renderChecks(page: PageEntry, fm: ParsedFrontMatter, problems: ContentProblem[]) {
@@ -251,7 +317,12 @@ export class PostDetails extends Component {
     const passed = results.filter((r) => r.level === 'ok')
     const failed = results.filter((r) => r.level !== 'ok')
     if (!results.length && !problems.length) return
-    const section = this.el.createEl('section', { cls: 'hwb-post-checks' })
+    const details = this.checksEl.createEl('details', { cls: 'hwb-check-summary' })
+    const count = failed.length + problems.length
+    details.createEl('summary', { text: count ? `Checks · ${count} to review` : 'Checks passed', attr: { 'data-focus-key': 'checks' } })
+    details.open = this.showChecks
+    details.ontoggle = () => { if (details.isConnected) this.showChecks = details.open }
+    const section = details.createEl('section', { cls: 'hwb-post-checks' })
     if (failed.length) this.renderResults(section, failed)
     if (problems.length) {
       section.createDiv({ cls: 'hwb-row-name', text: 'Different on your site' })
@@ -261,14 +332,7 @@ export class PostDetails extends Component {
           .addEventListener('click', () => new FixContentModal(this.plugin, page.path).open())
       }
     }
-    if (!passed.length) return
-    const details = section.createEl('details', { cls: 'hwb-passed' })
-    details.open = this.showPassed
-    details.addEventListener('toggle', () => { this.showPassed = details.open })
-    const summary = details.createEl('summary', { attr: { 'data-focus-key': 'passed' } })
-    setIcon(summary.createSpan({ cls: 'hwb-check-icon', attr: { 'aria-hidden': 'true' } }), 'check')
-    summary.createSpan({ text: failed.length || problems.length ? `${passed.length} passed` : 'Everything looks good' })
-    this.renderResults(details, passed)
+    if (passed.length) this.renderResults(section, passed)
   }
 
   private renderResults(parent: HTMLElement, results: CheckResult[]) {

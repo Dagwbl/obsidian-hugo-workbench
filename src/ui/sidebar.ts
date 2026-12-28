@@ -12,7 +12,7 @@ export class SidebarView extends ItemView {
 
   getViewType() { return SIDEBAR_VIEW }
   getDisplayText() { return 'Hugo post' }
-  getIcon() { return 'file-check' }
+  getIcon() { return 'notebook-pen' }
 
   async onOpen() {
     const { workspace } = this.app
@@ -20,8 +20,9 @@ export class SidebarView extends ItemView {
     const active = () => workspace.getActiveFile()?.path ?? null
     const detailsEl = this.contentEl.createDiv()
     const insertEl = this.contentEl.createDiv()
+    const checksEl = this.contentEl.createDiv()
     this.addChild(new InsertPanel(insertEl, this.plugin))
-    const details = this.addChild(new PostDetails(detailsEl, this.plugin, active, (page) => insertEl.toggle(page !== null)))
+    const details = this.addChild(new PostDetails(detailsEl, this.plugin, active, (page) => insertEl.toggle(page !== null), checksEl))
     this.registerEvent(workspace.on('file-open', () => details.refresh()))
     // A note that opens while this panel has the focus is not always reported as opened.
     this.registerEvent(workspace.on('layout-change', () => { if (active() !== details.shown) details.refresh() }))

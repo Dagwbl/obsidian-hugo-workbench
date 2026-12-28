@@ -1,15 +1,14 @@
 import { Keymap, MarkdownView, Notice } from 'obsidian'
-import type { App, TFile, UserEvent } from 'obsidian'
-import { getField, parseFrontMatter, setFrontMatterValue, translationSkeleton } from '../core/frontmatter'
+import type { App, TFile, UserEvent, WorkspaceLeaf } from 'obsidian'
+import { getField, parseFrontMatter, setFrontMatterValue } from '../core/frontmatter'
 import { newPageText, titleFromName } from '../core/new-page'
-import { contentRelative, translationPath } from '../core/pages'
+import { contentRelative } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
-import type { PageEntry } from '../types'
 import { formatDay, messageOf } from './util'
 
 /** Opens a page, reusing its tab when it already has one. */
-export async function openPage(app: App, path: string, evt?: UserEvent) {
+export async function openPage(app: App, path: string, evt?: UserEvent, write = false) {
   const file = app.vault.getFileByPath(path)
   if (!file) {
     new Notice(`${path} no longer exists.`)
@@ -21,8 +20,16 @@ export async function openPage(app: App, path: string, evt?: UserEvent) {
   if (open) {
     workspace.setActiveLeaf(open, { focus: true })
     await workspace.revealLeaf(open)
+    if (write) await editLeaf(open, file)
   } else {
-    await workspace.getLeaf(pane || 'tab').openFile(file)
+    await workspace.getLeaf(pane || 'tab').openFile(file, write ? { active: true, state: { mode: 'source' } } : undefined)
+  }
+}
+
+export async function editLeaf(leaf: WorkspaceLeaf, file: TFile) {
+  if (leaf.view instanceof MarkdownView && leaf.view.file === file && leaf.view.getMode() !== 'source') {
+    const state = leaf.getViewState()
+    await leaf.setViewState({ ...state, state: { ...state.state, mode: 'source' } })
   }
 }
 
@@ -52,26 +59,6 @@ export async function createParent(app: App, path: string) {
   if (parent && !app.vault.getFolderByPath(parent)) await app.vault.createFolder(parent)
 }
 
-export async function createTranslation(plugin: HugoWorkbenchPlugin, page: PageEntry, language: string) {
-  const { app, store } = plugin
-  const { vault } = app
-  try {
-    const existing = store.statusOf(page).existing[language]
-    if (existing) return await openPage(app, existing)
-    const path = translationPath(page, language, store.site)
-    if (vault.getAbstractFileByPath(path) || await vault.adapter.exists(path)) throw new Error(`${path} already exists.`)
-    const source = vault.getFileByPath(page.path)
-    if (!source) throw new Error(`${page.path} no longer exists.`)
-    await saveOpenEditors(app, source)
-    const text = translationSkeleton(await vault.read(source))
-    await createParent(app, path)
-    await vault.create(path, text)
-    await openPage(app, path)
-  } catch (e) {
-    new Notice(`The translation was not created. ${messageOf(e)}`)
-  }
-}
-
 /** Whether the site writes its front matter in TOML, going by one of its pages. */
 export async function usesToml({ app, store }: HugoWorkbenchPlugin): Promise<boolean> {
   const { collections, pages } = store.content
@@ -93,8 +80,8 @@ async function readArchetype({ app, store }: HugoWorkbenchPlugin, path: string, 
 async function createWithoutHugo(plugin: HugoWorkbenchPlugin, path: string, archetype: string, title: string): Promise<TFile> {
   const { app } = plugin
   if (await app.vault.adapter.exists(path)) throw new Error(`${path} already exists.`)
-  const { translationKey } = plugin.store.build(path, '')
-  const name = translationKey.replace(/\/index$/, '').split('/').pop() ?? ''
+  const { pathKey } = plugin.store.build(path, '')
+  const name = pathKey.replace(/\/index$/, '').split('/').pop() ?? ''
   const date = formatDay(undefined, 'YYYY-MM-DDTHH:mm:ssZ')
   const text = newPageText(await readArchetype(plugin, path, archetype), await usesToml(plugin), { title: title || titleFromName(name), name, date })
   await createParent(app, path)

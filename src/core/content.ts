@@ -1,5 +1,6 @@
 import type { HugoSite, PageEntry } from '../types'
 import { contentRelative, pageState } from './pages'
+import { headingId, headingIds } from './headings'
 import { findSyntax } from './syntax'
 import type { Finding, SyntaxKind } from './syntax'
 
@@ -39,7 +40,10 @@ export interface ContentContext {
   /** The address of a file in the static folder, without the site's base path. */
   staticAddress(path: string): string | null
   /** Whether the site publishes a file at this address, given without its first slash. */
-  isPublished(address: string): Promise<boolean>
+  isPublished(address: string, tree?: 'assets' | 'static' | 'published'): Promise<boolean>
+  /** Known public URLs, including pages whose slug differs from their filename. */
+  pageAtUrl?(url: string): PageEntry | undefined
+  anchors?(path: string): Promise<Set<string> | null>
   /** Where a file goes in a folder, and whether it still has to be copied there. */
   place(path: string, folder: string): Promise<{ path: string; copy: boolean }>
 }
@@ -48,12 +52,12 @@ const CHECKS: Record<SyntaxKind, ContentCheck> = {
   comment: 'comments', wikilink: 'wikilinks', embed: 'wikilinks', highlight: 'highlights', callout: 'callouts', link: 'links', image: 'links',
 }
 
-const IMAGE = /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)$/i
-const FILE = /\.(?:3gp|flac|m4a|mkv|mov|mp3|mp4|ogg|ogv|pdf|wav|webm|zip)$/i
+export const IMAGE = /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)$/i
+export const FILE = /\.(?:3gp|flac|m4a|mkv|mov|mp3|mp4|ogg|ogv|pdf|wav|webm|zip)$/i
 
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-const encode = (path: string) => encodeURI(path).replace(/[()#?]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+export const encode = (path: string) => encodeURI(path).replace(/[()#?]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
 const escapeText = (text: string) => text.replace(/[[\]]/g, '\\$&')
 
 /** Follows "." and "..". Null when it leaves the top. */
@@ -74,12 +78,9 @@ function relativeTo(folder: string, path: string): string {
   return '../'.repeat(from.length - shared) + to.slice(shared).join('/')
 }
 
-/** The id Hugo gives a heading by default. */
-export function headingId(heading: string): string {
-  return heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '').replace(/\s/g, '-')
-}
+export { headingId } from './headings'
 
-const basePath = (site: HugoSite) => { try { return new URL(site.baseUrl).pathname.replace(/\/$/, '') } catch { return '' } }
+export const basePath = (site: HugoSite) => { try { return new URL(site.baseUrl, 'https://localhost').pathname.replace(/\/$/, '') } catch { return '' } }
 
 /** The folder whose files belong to the page, or null. */
 const ownFolder = (page: PageEntry) => page.kind === 'collection' ? parentOf(page.path) : page.bundle
@@ -88,10 +89,15 @@ const ownFolder = (page: PageEntry) => page.kind === 'collection' ? parentOf(pag
 export async function checkContent(source: string, bodyStart: number, context: ContentContext): Promise<ContentProblem[]> {
   const { site, ignored } = context
   const problems: ContentProblem[] = []
+  let local: Set<string> | undefined
+  const anchors = (path: string) => path === context.page.path
+    ? Promise.resolve(local ??= headingIds(source.slice(bodyStart)))
+    : context.anchors?.(path) ?? Promise.resolve(null)
+  const current = { ...context, anchors }
   for (const finding of findSyntax(source, bodyStart)) {
     const check = CHECKS[finding.kind]
     if (ignored.includes(check)) continue
-    const result = await inspect(finding, context, site)
+    const result = await inspect(finding, current, site)
     if (result) problems.push({ check, level: finding.kind === 'comment' ? 'error' : 'warn', line: finding.line, snippet: finding.snippet, ...result })
   }
   return problems
@@ -107,14 +113,13 @@ async function inspect(finding: Finding, context: ContentContext, { renders }: H
     case 'callout': return renders?.callouts === false ? { message: 'This callout becomes a plain quote. Your theme has no template for callouts.' } : null
     case 'wikilink': return wikilink(finding, context)
     case 'embed': return embed(finding, context)
-    case 'link': return markdownLink(finding, context)
-    case 'image': return image(finding, context)
+    case 'link': return IMAGE.test(finding.target) || FILE.test(finding.target) ? resource(finding, context) : markdownLink(finding, context)
+    case 'image': return resource(finding, context)
   }
 }
 
 /** The address to write for a link to another page. */
-function pageAddress(to: PageEntry, heading: string, { page, site }: ContentContext): string {
-  const anchor = heading && !heading.startsWith('^') ? `#${headingId(heading.slice(heading.lastIndexOf('#') + 1))}` : ''
+function pageAddress(to: PageEntry, anchor: string, { page, site }: ContentContext): string {
   if (to.language === page.language && site.renders?.links !== false) return encode(relativeTo(parentOf(page.path), to.path)) + anchor
   // Works in every version and theme, and stops the build when the page is gone.
   const path = `"/${contentRelative(to.path, site)}${anchor}"`
@@ -125,15 +130,19 @@ function notLive(to: PageEntry, { page, site, now }: ContentContext): string | n
   // Two drafts can be written side by side.
   if (pageState(page, site, now) !== 'live') return null
   const state = pageState(to, site, now)
-  if (state === 'live') return null
+  if (state === 'live' || state === 'unknown') return null
   return `"${to.title}" is ${state === 'draft' ? 'a draft' : state === 'scheduled' ? 'not published yet' : 'expired'}, so this link leads nowhere.`
 }
 
-function wikilink({ start, end, target, heading, alias }: Finding, context: ContentContext): Result {
+async function wikilink({ start, end, target, heading, alias }: Finding, context: ContentContext): Promise<Result> {
   const shown = 'Hugo shows this link as plain text.'
+  if (heading.startsWith('^')) return { message: `${shown} Hugo cannot link to an Obsidian block ID.` }
+  const id = headingId(heading.slice(heading.lastIndexOf('#') + 1))
   if (!target) {
-    if (!heading || heading.startsWith('^')) return { message: shown }
-    return { message: shown, fix: { start, end, text: `[${escapeText(alias || heading)}](#${headingId(heading.slice(heading.lastIndexOf('#') + 1))})` } }
+    if (!id) return { message: shown }
+    const missing = await anchorProblem(context.page, id, context)
+    if (missing) return { message: `${shown} ${missing.message}` }
+    return { message: shown, fix: { start, end, text: `[${escapeText(alias || heading)}](#${id})` } }
   }
   const path = context.resolve(target)
   if (!path) return { message: `${shown} There is no note called "${target}".` }
@@ -141,8 +150,10 @@ function wikilink({ start, end, target, heading, alias }: Finding, context: Cont
   if (!to) return { message: `${shown} ${path} is not a page of your site.` }
   const dead = notLive(to, context)
   if (dead) return { message: `${shown} ${dead}` }
+  const missing = await anchorProblem(to, id, context)
+  if (missing) return { message: `${shown} ${missing.message}` }
   const text = alias || (/^_?index$/i.test(nameOf(target)) ? to.title : nameOf(target))
-  return { message: shown, fix: { start, end, text: `[${escapeText(text)}](${pageAddress(to, heading, context)})` } }
+  return { message: shown, fix: { start, end, text: `[${escapeText(text)}](${pageAddress(to, id ? '#' + id : '', context)})` } }
 }
 
 /** Points to a file in a way that works in Obsidian and on the site. */
@@ -173,49 +184,108 @@ async function embed({ start, end, target, alias }: Finding, context: ContentCon
   return { message: shown, fix: { start, end, text, ...(fixed.copy ? { copy: fixed.copy } : {}) } }
 }
 
-function markdownLink({ start, end, target, heading }: Finding, context: ContentContext): Result | null {
+async function anchorProblem(to: PageEntry, heading: string, context: ContentContext): Promise<Result | null> {
+  if (!heading || context.site.renders?.customHeadings || /^(?:top$|fn:|fnref:|:~:text=)/.test(heading)) return null
+  const ids = await context.anchors?.(to.path)
+  if (!ids || ids.has(heading)) return null
+  const alt = headingId(heading)
+  const hint = ids.has(alt) ? ` Did you mean "#${alt}"?` : ''
+  return { message: `No heading or anchor named "#${heading}" was found in ${to.path}.${hint}` }
+}
+
+async function markdownLink(finding: Finding, context: ContentContext): Promise<Result | null> {
+  const { start, end, target, heading, suffix = '', form } = finding
   const { page, site } = context
-  if (!/\.md$/i.test(target)) return null
-  const contentDirs = [site.contentDir, ...site.languages.map((l) => l.contentDir)]
-  // Hugo looks beside the page, then from the top of the content folder.
-  const places = [target.startsWith('/') ? null : join(parentOf(page.path), target), ...contentDirs.map((dir) => join(dir, target.replace(/^\//, '')))]
+  if (!target) return anchorProblem(page, heading, context)
+  const markdown = /\.md$/i.test(target)
+  if (!markdown) {
+    // Unknown URLs may be aliases, generated pages, or routes provided by the host.
+    let to: PageEntry | undefined
+    if (page.permalink && context.pageAtUrl) {
+      try {
+        const base = new URL(page.permalink, 'https://localhost')
+        to = context.pageAtUrl(new URL(target, base).href)
+      } catch { return null }
+    }
+    // Embedded Markdown hooks can resolve extensionless page names.
+    if (!to && site.renders?.links && form !== 'html' && !/\.[^/]+$/.test(target)) {
+      const dir = site.languages.find((l) => l.key === page.language)?.contentDir ?? site.contentDir
+      const key = target.replace(/\/$/, '')
+      for (const parent of target.startsWith('/') ? [dir] : [parentOf(page.path), dir]) {
+        const path = join(parent, key.replace(/^\//, ''))
+        if (!path) continue
+        to = context.pageAt(path + '.md') ?? context.pageAt(path + '/index.md') ?? context.pageAt(path + '/_index.md')
+        if (to) break
+      }
+    }
+    const dead = to && notLive(to, context)
+    return dead ? { message: dead } : to ? anchorProblem(to, heading, context) : null
+  }
+  const language = site.languages.find((l) => l.key === page.language)
+  const contentDirs = new Set([language?.contentDir ?? site.contentDir, site.contentDir, ...site.languages.map((l) => l.contentDir)])
+  const places = [target.startsWith('/') ? null : join(parentOf(page.path), target),
+    ...[...contentDirs].map((dir) => join(dir, target.replace(/^\//, '')))]
   const here = places.flatMap((path) => (path === null ? [] : context.pageAt(path) ?? []))[0]
   const path = here?.path ?? context.resolve(target)
   const to = here ?? (path ? context.pageAt(path) : undefined)
   if (!to) return { message: path ? `This link leads nowhere: ${path} is not a page of your site.` : 'This link leads nowhere: there is no such page.' }
   const dead = notLive(to, context)
   if (dead) return { message: dead }
+  if (form === 'html') return { message: 'An HTML link to a Markdown file bypasses Hugo’s link render hook. Use the published address.' }
+  const anchor = await anchorProblem(to, heading, context)
+  if (anchor) return anchor
   if (here && here.language === page.language && site.renders?.links !== false) return null
-  return {
-    message: site.renders?.links === false ? 'This link leads nowhere: your Hugo does not turn note names into addresses.' : 'This link leads nowhere: Hugo cannot find the page from here.',
-    fix: { start, end, text: pageAddress(to, heading, context) },
-  }
+  const message = site.renders?.links === false ? 'This link leads nowhere: your Hugo does not turn note names into addresses.' : 'This link leads nowhere: Hugo cannot find the page from here.'
+  if (form) return { message }
+  // A query string cannot safely be folded into a relref shortcode.
+  const shortcode = to.language !== page.language || site.renders?.links === false
+  if (shortcode && (suffix.startsWith('?') || /["{}\r\n]/.test(heading + to.path))) return { message }
+  return { message, fix: { start, end, text: pageAddress(to, suffix, context) } }
 }
 
-async function image({ start, end, target }: Finding, context: ContentContext): Promise<Result | null> {
+async function resource(finding: Finding, context: ContentContext): Promise<Result | null> {
+  const { start, end, target, form, suffix = '' } = finding
   const { page, site } = context
   if (!target) return null
   const folder = ownFolder(page)
   const base = basePath(site)
+  const root = join('', target)
+  const hook = finding.kind === 'image' ? site.renders?.images : site.renders?.links
+  if (form !== 'html' && hook && root && await context.isPublished(root, 'assets')) return null
   if (target.startsWith('/')) {
-    const addresses = [target, ...(base && target.startsWith(`${base}/`) ? [target.slice(base.length)] : [])]
-    for (const address of addresses) if (await context.isPublished(address.slice(1))) return null
+    const address = base && target.startsWith(`${base}/`) ? target.slice(base.length) : target
+    const normalized = join('', address)
+    if (normalized && await context.isPublished(normalized)) {
+      if (base && address === target && await context.isPublished(normalized, 'static')) {
+        const message = `This address omits the site's base path (${base}).`
+        return form ? { message } : { message, fix: { start, end, text: encode(`${base}/${normalized}`) + suffix } }
+      }
+      return null
+    }
   } else {
     const beside = join(parentOf(page.path), target)
-    if (folder !== null && beside?.startsWith(`${folder}/`) && context.exists(beside)) return null
-    if (await context.isPublished(join('', target) ?? '')) return null
-    // Until Hugo reports the address, there is no telling.
+    if (folder !== null && beside !== null && (!folder || beside.startsWith(`${folder}/`)) && context.exists(beside)) return null
     if (!page.permalink) return null
-    let { pathname } = new URL(page.permalink, 'http://localhost')
-    try { pathname = decodeURIComponent(pathname) } catch { /* Keep it as it is. */ }
-    const address = join(pathname.slice(0, pathname.lastIndexOf('/')).slice(base.length), target)
-    if (address !== null && await context.isPublished(address)) return null
+    let pathname: string
+    try { pathname = decodeURIComponent(new URL(page.permalink, 'http://localhost').pathname) } catch { return null }
+    const dir = pathname.slice(0, pathname.lastIndexOf('/'))
+    const address = join(dir === base || dir.startsWith(base + '/') ? dir.slice(base.length) : dir, target)
+    if (address && await context.isPublished(address)) return null
+  }
+  const what = finding.kind === 'image' ? 'image' : 'file'
+  if (root && !target.startsWith('/') && await context.isPublished(root, 'static')) {
+    const address = encode(`${base}/${root}`) + suffix
+    const message = `This ${what} is in a static folder. Its site address is ${address}.`
+    return form ? { message } : { message, fix: { start, end, text: address } }
   }
   const path = context.resolve(target)
-  if (!path) return { message: 'This image will be missing: the file was not found.' }
+  if (!path) return { message: `This ${what} will be missing: the file was not found.` }
+  if (finding.kind === 'image' && !IMAGE.test(path)) return { message: `Check this image: ${path} is not a recognized image file.` }
+  const message = `This ${what} will be missing: Hugo does not look for it there.`
+  if (form || (!IMAGE.test(path) && !FILE.test(path))) return { message }
   const fixed = await fileFix(path, context)
-  if (!fixed) return { message: `This image will be missing: Hugo does not look for it there. ${FOLDER_FIRST}`, needsFolder: true }
-  return { message: 'This image will be missing: Hugo does not look for it there.', fix: { start, end, text: fixed.address, ...(fixed.copy ? { copy: fixed.copy } : {}) } }
+  if (!fixed) return { message: `${message} ${FOLDER_FIRST}`, needsFolder: true }
+  return { message, fix: { start, end, text: fixed.address + suffix, ...(fixed.copy ? { copy: fixed.copy } : {}) } }
 }
 
 /** The text with these fixes made. They must come from this very text. */

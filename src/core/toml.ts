@@ -58,3 +58,8 @@ function skipValue(source: string, from: number): number {
   }
   return at
 }
+
+/** Ignore hashes inside quoted terms. */
+export function hasTomlComment(value: string) {
+  return skipTo(value, 0, '#') < value.length
+}

@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { finalError, findHugo, toolEnv, hugoErrors, isOldHugo, parseHugoConfig, parseHugoList, previewUrl, shortVersion } from '../../src/hugo/cli'
+import { findHugo, toolEnv, hugoErrors, isOldHugo, parseHugoConfig, parseHugoList, previewUrl, shortVersion } from '../../src/hugo/cli'
 import { tempDir, write } from './helpers'
 
 const HEADER = 'path,slug,title,date,expiryDate,publishDate,draft,permalink,kind,section'
@@ -12,8 +12,8 @@ describe('parseHugoList', () => {
       'content/a.md,,"A, ""q""\nsecond line",2025-01-01T00:00:00Z,2027-01-01T00:00:00Z,2026-01-01T00:00:00Z,false,https://h.io/a/,page,posts\n' +
       'content/_index.md,,,,,,true,https://h.io/,home,\n'
     expect(parseHugoList(csv)).toEqual([
-      { path: 'content/a.md', permalink: 'https://h.io/a/', kind: 'page', section: 'posts', publishDate: '2026-01-01T00:00:00Z', expiryDate: '2027-01-01T00:00:00Z' },
-      { path: 'content/_index.md', permalink: 'https://h.io/', kind: 'home', section: '', publishDate: '', expiryDate: '' },
+      { path: 'content/a.md', draft: false, permalink: 'https://h.io/a/', kind: 'page', section: 'posts', publishDate: '2026-01-01T00:00:00Z', expiryDate: '2027-01-01T00:00:00Z' },
+      { path: 'content/_index.md', draft: true, permalink: 'https://h.io/', kind: 'home', section: '', publishDate: '', expiryDate: '' },
     ])
   })
 
@@ -37,9 +37,9 @@ describe('parseHugoList', () => {
 })
 
 describe('parseHugoConfig', () => {
-  it('knows what the site renders, however this version says it', () => {
+  it('reads embedded link and highlight settings', () => {
     const read = (link: object, extras: unknown = null) => parseHugoConfig(JSON.stringify({ markup: { goldmark: { renderhooks: { link }, extensions: { extras } } } })).renders
-    expect([{ useembedded: 'fallback' }, { useembedded: 'always' }, { enabledefault: true }].map((l) => read(l)?.links)).toEqual([true, true, true])
+    expect([{ useembedded: 'fallback' }, { useembedded: 'always' }].map((l) => read(l)?.links)).toEqual([true, true])
     expect([{ useembedded: 'auto' }, { useembedded: 'never' }, {}].map((l) => read(l)?.links)).toEqual([false, false, false])
     expect(read({}, { mark: { enable: true } })?.highlights).toBe(true)
     expect(parseHugoConfig('{"publishdir":"./docs/"}').publishDir).toBe('docs')
@@ -75,7 +75,7 @@ describe('parseHugoConfig', () => {
       },
     }))
     expect(site).toEqual({
-      renders: { links: false, highlights: false },
+      renders: { links: false, images: false, highlights: false },
       baseUrl: 'https://h.io/',
       contentDir: 'c_zh',
       defaultLanguage: 'zh',
@@ -88,7 +88,7 @@ describe('parseHugoConfig', () => {
     })
   })
 
-  it('reads the older languagename, contentdir and mount lang keys', () => {
+  it('reads language names and folders from raw mobile config', () => {
     const { languages } = parseHugoConfig(JSON.stringify({
       baseurl: '', contentdir: 'content', defaultcontentlanguage: 'en',
       languages: {
@@ -183,13 +183,8 @@ it('reads the main sections, when the site has any', () => {
   expect(parseHugoConfig(JSON.stringify({ ...base, mainsections: null })).mainSections).toBeUndefined()
 })
 
-it.each([['hugo v0.139.4-abc+extended darwin/arm64', true], ['hugo v0.140.0', false], ['hugo v1.2.0', false], ['hugo dev', false]])('judges the age of %s', (version, old) => {
+it.each([['hugo v0.159.4-abc+extended darwin/arm64', true], ['hugo v0.160.0', false], ['hugo v1.2.0', false], ['hugo dev', false]])('judges the age of %s', (version, old) => {
   expect(isOldHugo(version)).toBe(old)
-})
-
-it('finds the reason older versions print on standard output', () => {
-  expect(finalError('Start building\n\nTotal in 5 ms\nError: error building site: x\n  more\n')).toBe('error building site: x\n  more')
-  expect(finalError('fine')).toBe('')
 })
 
 it('shortens a Hugo version for display', () => {

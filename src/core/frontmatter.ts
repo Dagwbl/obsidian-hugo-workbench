@@ -2,7 +2,7 @@ import { parse as parseToml } from 'smol-toml'
 import { isCollection, isMap, isScalar, isSeq, parseDocument, Scalar } from 'yaml'
 import type { Document, Pair, YAMLMap } from 'yaml'
 import type { FrontMatterFormat, ParsedFrontMatter } from '../types'
-import { topLevelEntries } from './toml'
+import { hasTomlComment, topLevelEntries } from './toml'
 
 interface Block {
   format: FrontMatterFormat
@@ -190,23 +190,26 @@ export function setFrontMatterValue(text: string, key: string, value: string | b
 }
 
 /** Replaces a top-level list of texts, or adds one. Keeps YAML's one-item-per-line style; comments inside the list are lost. */
-export function setFrontMatterList(text: string, key: string, values: string[]): string {
+export function setFrontMatterList(text: string, key: string, values: string[], protectComments = false): string {
   const block = findBlock(text)
   const { format, start, end, eol } = block
   const flow = `[${values.map(quote).join(', ')}]`
-  if (format === 'none') return `---${eol}${key}: ${flow}${eol}---${eol}${text}`
+  if (format === 'none') {
+    const at = text.startsWith('\uFEFF') ? 1 : 0
+    return `${text.slice(0, at)}---${eol}${formatValue(key)}: ${flow}${eol}---${eol}${text.slice(at)}`
+  }
   if (format === 'json') throw new Error('Cannot edit JSON front matter')
   if (block.error) throw new Error(block.error)
   const source = text.slice(start, end)
   const edit = format === 'toml' ? listInToml : listInYaml
   try {
-    return text.slice(0, start) + edit(source, key, values, flow, eol) + text.slice(end)
+    return text.slice(0, start) + edit(source, key, values, flow, eol, protectComments) + text.slice(end)
   } catch (e) {
     throw new Error(`Cannot change "${key}": ${messageOf(e)}`)
   }
 }
 
-function listInToml(source: string, key: string, values: string[], flow: string, eol: string): string {
+function listInToml(source: string, key: string, values: string[], flow: string, eol: string, protectComments: boolean): string {
   const data = parseToml(source)
   const name = findKey(Object.keys(data), key) ?? key
   const entries = topLevelEntries(source)
@@ -214,6 +217,7 @@ function listInToml(source: string, key: string, values: string[], flow: string,
   if (!entry && name in data) throw new Error('it holds a group of fields')
   const at = entries.at(-1)?.lineEnd ?? 0
   const before = source.slice(0, at)
+  if (protectComments && entry && hasTomlComment(source.slice(entry.valueStart, entry.valueEnd))) throw new Error('edit this commented list in the note')
   const edited = entry
     ? source.slice(0, entry.valueStart) + flow + source.slice(entry.valueEnd)
     : `${before}${before && !before.endsWith('\n') ? eol : ''}${key} = ${flow}${eol}${source.slice(at)}`
@@ -221,7 +225,7 @@ function listInToml(source: string, key: string, values: string[], flow: string,
   return edited
 }
 
-function listInYaml(source: string, key: string, values: string[], flow: string, eol: string): string {
+function listInYaml(source: string, key: string, values: string[], flow: string, eol: string, protectComments: boolean): string {
   const { doc, data } = parseYaml(source)
   const map = isMap(doc.contents) ? doc.contents : null
   if (map?.flow) throw new Error('the front matter is written inside { }')
@@ -243,6 +247,10 @@ function listInYaml(source: string, key: string, values: string[], flow: string,
     } else {
       const old = source.slice(from, to).trimEnd()
       const indent = ' '.repeat(from - (source.lastIndexOf('\n', from - 1) + 1))
+      if (protectComments && old.includes('#')) {
+        const annotated = isSeq(node) && node.items.some((item) => isScalar(item) && (item.comment != null || item.commentBefore != null))
+        if (annotated || node.comment != null || node.commentBefore != null) throw new Error('edit this commented list in the note')
+      }
       const blockStyle = isSeq(node) && !node.flow && values.length > 0
       edited = source.slice(0, from) + (blockStyle ? values.map((v) => `- ${quote(v)}`).join(eol + indent) : flow) + source.slice(from + old.length)
     }

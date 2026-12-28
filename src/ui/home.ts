@@ -1,8 +1,10 @@
 import { debounce, ItemView, Menu, setIcon, TFile, TFolder, Vault } from 'obsidian'
 import type { WorkspaceLeaf } from 'obsidian'
+import { canPinFilters, homeLayout } from '../core/home-layout'
 import { buildCollections, flatten } from '../core/collections'
 import type { Collection } from '../core/collections'
-import { expectsTranslation, filterPages, MAIN_SECTIONS, pageState, taxonomiesOf } from '../core/pages'
+import { siteStats } from '../core/site-stats'
+import { contentRelative, expectsTranslation, filterPages, MAIN_SECTIONS, pageState, taxonomiesOf } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
 import type { PageEntry, PageFilter } from '../types'
@@ -16,18 +18,18 @@ import { NewPostModal } from './new-post'
 import { PostDetails } from './post-details'
 import { PostText } from './post-text'
 import { AddEntryModal, startPost } from './post-type'
+import { RecentWriting } from './recent'
 import { PublishModal } from './publish'
 import { EMPTY_FILTER } from './settings'
 import { addsUp, TermLists } from './terms'
 import { formatDay, iconButton, keepFocus, labelButton, nameArea, showMenu } from './util'
 
+export const HOME_ICON = 'hugo-workbench'
 export const HOME_VIEW = 'hugo-workbench-home'
 /** Until 0.4 the list of pages was a view of its own. Saved layouts may still have it. */
 export const OLD_DASHBOARD_VIEW = 'hugo-workbench-dashboard'
 const BATCH = 100
 const COLLATOR = new Intl.Collator(undefined, { numeric: true })
-
-const COLUMNS = [['Title', 'hwb-title'], ['Folder', 'hwb-folder'], ['Date', 'hwb-date'], ['Status', 'hwb-status'], ['Languages', 'hwb-languages']] as const
 
 const STATUSES: [value: PageFilter['draft'], label: string][] = [['all', 'All'], ['draft', 'Drafts'], ['scheduled', 'Scheduled'], ['published', 'Published'], ['expired', 'Expired']]
 /** Behind the Filters button. */
@@ -35,12 +37,6 @@ const MORE_FILTERS = ['language', 'missingLanguage', 'from', 'to'] as const
 
 const today = () => formatDay(undefined, 'YYYY-MM-DD')
 const isSet = (filter: PageFilter, key: keyof PageFilter) => JSON.stringify(filter[key]) !== JSON.stringify(EMPTY_FILTER[key])
-
-/** Narrower than this, the terms go behind the Filters button. */
-const COLUMN_FROM = 700
-const COLUMN_WIDTH = 200
-/** The details go below a list that has less room than this for the two of them. */
-const BESIDE_FROM = 880
 
 type Option = [value: string, label: string]
 type SelectKey = Exclude<keyof PageFilter, 'terms'>
@@ -59,6 +55,7 @@ export class HomeView extends ItemView {
   private splitEl!: HTMLElement
   private columnEl!: HTMLElement
   private columnButton!: HTMLButtonElement
+  private compactColumnOpen = false
   private termsEl!: HTMLElement
   private termLists!: TermLists
   private hasTerms = false
@@ -72,10 +69,18 @@ export class HomeView extends ItemView {
   private filtersOpen = false
   private countEl!: HTMLElement
   private clearButton!: HTMLButtonElement
-  private table!: HTMLElement
+  private compact = false
+  private activityPanel!: HTMLDetailsElement
+  private activeFilters!: HTMLElement
   private body!: HTMLElement
   private moreButton!: HTMLButtonElement
   private emptyEl!: HTMLElement
+  private statsEl!: HTMLElement
+  private writingEl!: HTMLElement
+  private rightButton!: HTMLButtonElement
+  private rightOpen = true
+  private stacked = false
+  private stackedOpen = false
   private detailsEl!: HTMLElement
   private details!: PostDetails
   /** The post whose details are open. */
@@ -91,7 +96,13 @@ export class HomeView extends ItemView {
 
   getViewType() { return HOME_VIEW }
   getDisplayText() { return 'Hugo home' }
-  getIcon() { return 'house' }
+  getIcon() { return HOME_ICON }
+
+  onPaneMenu(menu: Menu, source: string) {
+    super.onPaneMenu(menu, source)
+    menu.addItem((item) => item.setTitle('Check site for problems').setIcon('list-checks')
+      .onClick(() => this.plugin.openProblems()))
+  }
 
   async onOpen() {
     this.contentEl.empty()
@@ -103,33 +114,38 @@ export class HomeView extends ItemView {
     this.barEl = this.mainEl.createDiv({ cls: 'hwb-bar' })
     this.updateProblem = renderProblem(this.mainEl, this.plugin)
     this.activity = new ActivityChart(this.mainEl, (day) => this.pickDay(day))
+    this.activityPanel = this.mainEl.createEl('details', { cls: 'hwb-compact-activity' })
+    this.activityPanel.createEl('summary', { text: 'Activity' })
+    this.activityPanel.hide()
     this.toolbar = this.mainEl.createDiv({ cls: 'hwb-list-bar' })
     this.buildFilters()
 
     const list = this.mainEl.createDiv({ cls: 'hwb-list' })
-    this.table = list.createEl('table', { cls: 'hwb-table' })
-    const head = this.table.createEl('thead').createEl('tr')
-    for (const [text, cls] of COLUMNS) head.createEl('th', { text, cls, attr: { scope: 'col' } })
-    this.body = this.table.createEl('tbody')
+    this.body = list.createEl('ul', { cls: 'hwb-posts', attr: { 'aria-label': 'Posts' } })
     this.moreButton = list.createEl('button', { cls: 'hwb-more', attr: { type: 'button' } })
     this.moreButton.addEventListener('click', () => this.showMore())
     this.emptyEl = list.createDiv({ cls: 'hwb-empty' })
 
+    this.writingEl = this.splitEl.createEl('aside', { cls: 'hwb-home-details hwb-writing-panel' })
+    nameArea(this.writingEl, 'Writing shortcuts and site overview')
+    this.addChild(new RecentWriting(this.writingEl.createDiv({ cls: 'hwb-writing' }), this.plugin))
+    this.statsEl = this.writingEl.createEl('section', { cls: 'hwb-site-summary' })
     this.buildDetails()
 
     this.observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) this.showMore()
     }, { root: this.mainEl, rootMargin: '400px' })
 
-    // The names of the columns stay in view below the toolbar, which can take several lines.
     this.resizes = new ResizeObserver((entries) => {
       if (entries.some((e) => e.target === this.activity.el)) this.activity.fit()
       if (entries.some((e) => e.target === this.contentEl)) this.arrange()
-      this.mainEl.setCssProps({ '--hwb-list-bar-height': `${this.toolbar.offsetHeight}px` })
+      this.fitBar()
+      const height = this.toolbar.offsetHeight
+      const pinned = canPinFilters(this.mainEl.clientHeight, height)
+      this.toolbar.toggleClass('is-pinned', pinned)
+      this.mainEl.setCssProps({ '--hwb-list-bar-height': pinned ? `${height}px` : '0px' })
     })
-    this.resizes.observe(this.contentEl)
-    this.resizes.observe(this.toolbar)
-    this.resizes.observe(this.activity.el)
+    for (const el of [this.contentEl, this.mainEl, this.barEl, this.toolbar, this.activity.el]) this.resizes.observe(el)
 
     this.register(this.plugin.store.onChange(this.refresh))
     const { vault } = this.app
@@ -159,16 +175,26 @@ export class HomeView extends ItemView {
     this.detailsEl.hide()
   }
 
+  private showRightPanel(open: boolean) {
+    if (this.stacked) this.stackedOpen = open
+    else this.rightOpen = open
+    this.writingEl.toggle(open && !this.selected)
+    this.detailsEl.toggle(open && !!this.selected)
+    this.splitEl.toggleClass('has-details', open)
+    this.rightButton.setAttribute('aria-expanded', String(open))
+    this.rightButton.setAttribute('aria-label', open ? 'Hide right panel' : 'Show right panel')
+  }
+
   private rowOf(path: string | null) {
-    return path === null ? null : this.body.querySelector<HTMLElement>(`tr[data-path="${CSS.escape(path)}"]`)
+    return path === null ? null : this.body.querySelector<HTMLElement>(`li[data-path="${CSS.escape(path)}"]`)
   }
 
   private select(path: string | null) {
-    this.rowOf(this.selected)?.removeAttribute('aria-current')
+    const previous = this.rowOf(this.selected)
+    previous?.removeAttribute('aria-current')
     const other = path !== this.selected
     this.selected = path
-    this.detailsEl.toggle(path !== null)
-    this.splitEl.toggleClass('has-details', path !== null)
+    this.showRightPanel(path !== null || (!this.stacked && this.rightOpen))
     if (other) {
       this.detailsEl.scrollTop = 0
       void this.details.update()
@@ -210,11 +236,21 @@ export class HomeView extends ItemView {
     this.barSignature = signature
     keepFocus(this.barEl, () => {
       this.barEl.empty()
-      const create = this.barEl.createDiv({ cls: 'hwb-new' })
-      labelButton(create, 'plus', 'New post', () => {
+      this.columnButton = iconButton(this.barEl, 'panel-left', 'Calendar, categories and tags', () => {
+        if (this.compact) {
+          this.compactColumnOpen = !this.compactColumnOpen
+        } else {
+          this.plugin.settings.termsColumn = !this.plugin.settings.termsColumn
+          void this.plugin.saveSettings()
+        }
+        this.arrange()
+      })
+      this.columnButton.dataset.focusKey = 'left-panel'
+      labelButton(this.barEl, 'plus', 'New post', () => {
         const { folder, language } = this.filter
         new NewPostModal(plugin, { folder: folder === MAIN_SECTIONS ? '' : folder, language }).open()
       }, 'mod-cta').dataset.focusKey = 'new'
+      const create = this.barEl.createDiv({ cls: 'hwb-new', attr: { role: 'group', 'aria-label': 'Post types' } })
       for (const type of postTypes) {
         // Opening a page and adding to it belong together.
         const pair = create.createDiv({ cls: 'hwb-button-pair' })
@@ -224,16 +260,32 @@ export class HomeView extends ItemView {
         }).addEventListener('click', () => startPost(plugin, type))
         if (type.entry) iconButton(pair, 'plus', `Add to ${type.name}`, () => new AddEntryModal(plugin, type).open()).dataset.focusKey = `add|${type.id}`
       }
-      if (!ON_COMPUTER) return
-      const actions = this.barEl.createDiv({ cls: 'hwb-actions' })
-      // Only icons when there is little room.
-      const preview = labelButton(actions, 'monitor-play', 'Preview', () => void plugin.openPreview())
-      const publish = labelButton(actions, 'upload', 'Publish…', () => new PublishModal(plugin).open())
-      preview.dataset.focusKey = 'preview'
-      publish.dataset.focusKey = 'publish'
-      preview.setAttribute('aria-label', 'Preview the site')
-      publish.setAttribute('aria-label', 'Publish the site')
+      if (ON_COMPUTER) {
+        const actions = this.barEl.createDiv({ cls: 'hwb-actions' })
+        // Only icons when there is little room.
+        const preview = labelButton(actions, 'monitor-play', 'Preview', () => void plugin.openPreview())
+        const publish = labelButton(actions, 'upload', 'Publish…', () => new PublishModal(plugin).open())
+        preview.dataset.focusKey = 'preview'
+        publish.dataset.focusKey = 'publish'
+        preview.setAttribute('aria-label', 'Preview the site')
+        publish.setAttribute('aria-label', 'Publish the site')
+      }
+      this.rightButton = iconButton(this.barEl, 'panel-right', 'Hide right panel', () => {
+        this.showRightPanel(!(this.stacked ? this.stackedOpen : this.rightOpen))
+      })
+      this.rightButton.dataset.focusKey = 'right-panel'
     })
+  }
+
+  /** Measure the actual shortcuts, including custom names, emoji and diary actions. */
+  private fitBar() {
+    const types = this.barEl.querySelector<HTMLElement>('.hwb-new')
+    if (!types?.childElementCount || !this.barEl.clientWidth) return
+    const gap = (el: HTMLElement) => parseFloat(el.win.getComputedStyle(el).columnGap) || 0
+    const total = (parent: HTMLElement) => Array.from(parent.children).reduce((sum, el) => sum + (el as HTMLElement).offsetWidth, 0)
+      + gap(parent) * (parent.childElementCount - 1)
+    const needed = total(this.barEl) - types.offsetWidth + total(types)
+    this.barEl.toggleClass('is-wrapped', needed > this.barEl.clientWidth)
   }
 
   private buildFilters() {
@@ -244,12 +296,9 @@ export class HomeView extends ItemView {
     const bar = this.toolbar.createDiv({ cls: 'hwb-filters', attr: { role: 'search' } })
     const languages = () => store.site.languages.map((l): Option => [l.key, l.label || l.key])
 
-    this.columnButton = iconButton(bar, 'panel-left', 'Calendar, categories and tags', () => {
-      this.plugin.settings.termsColumn = !this.plugin.settings.termsColumn
-      void this.plugin.saveSettings()
-      this.arrange()
-    })
-    this.addInput(bar, 'text', 'search', 'Search title or path').addClass('hwb-search')
+    const search = this.addInput(bar, 'text', 'search', 'Search title, path or translation key')
+    search.addClass('hwb-search')
+    search.placeholder = 'Search posts…'
     this.filterButton = labelButton(bar, 'sliders-horizontal', 'Filters', () => this.showFilters(!this.filtersOpen))
     this.filterCount = this.filterButton.createSpan({ cls: 'hwb-filter-count' })
 
@@ -282,7 +331,34 @@ export class HomeView extends ItemView {
     this.countEl = summary.createSpan({ cls: 'hwb-count', attr: { 'aria-live': 'polite' } })
     this.clearButton = summary.createEl('button', { text: 'Clear filters', cls: 'hwb-text-button', attr: { type: 'button' } })
     this.clearButton.addEventListener('click', () => this.clearFilters())
-    this.showFilters(MORE_FILTERS.some((key) => isSet(this.filter, key)))
+    this.activeFilters = this.toolbar.createDiv({ cls: 'hwb-active-filters' })
+    this.showFilters(false)
+  }
+
+  /** Show the actual restrictions even when their controls are folded away. */
+  private renderActiveFilters() {
+    const { terms, from, to, language, missingLanguage } = this.filter
+    const el = this.activeFilters
+    const label = (key: string) => this.plugin.store.site.languages.find((l) => l.key === key)?.label || key
+    keepFocus(el, () => {
+      el.empty()
+      const add = (text: string, remove: () => void) => {
+        const button = el.createEl('button', { cls: 'hwb-term', type: 'button', attr: { 'aria-label': `Remove filter ${text}`, 'data-focus-key': text } })
+        button.createSpan({ cls: 'hwb-term-name', text })
+        button.createSpan({ text: '×', attr: { 'aria-hidden': 'true' } })
+        button.onclick = () => { remove(); this.filterButton.focus({ preventScroll: true }) }
+      }
+      if (language) add(label(language), () => this.setFilter({ language: '' }))
+      if (missingLanguage) add(`Missing ${label(missingLanguage)}`, () => this.setFilter({ missingLanguage: '' }))
+      if (from || to) add(from === to ? from : [from && `From ${from}`, to && `To ${to}`].filter(Boolean).join(' '), () => {
+        for (const input of this.inputs) if (input.key !== 'text') input.el.value = ''
+        this.setFilter({ from: '', to: '' })
+      })
+      for (const [group, picked] of Object.entries(terms)) {
+        for (const term of picked) add(`${group} · ${term}`, () => this.toggleTerm(group, term))
+      }
+      el.toggle(el.childElementCount > 0)
+    })
   }
 
   private showFilters(open: boolean) {
@@ -332,19 +408,34 @@ export class HomeView extends ItemView {
   private arrange() {
     const width = this.contentEl.clientWidth
     if (!width) return
-    const roomy = this.hasTerms && width >= COLUMN_FROM
+    const unit = parseFloat(this.contentEl.win.getComputedStyle(this.contentEl).fontSize) || 16
+    const layout = homeLayout(width, unit, this.plugin.settings.termsColumn)
+    this.compact = layout.compact
+    this.splitEl.setCssProps({ '--hwb-column-width': `${layout.column}px`, '--hwb-details-width': `${layout.details}px` })
+    const roomy = !this.compact
     const column = roomy && this.plugin.settings.termsColumn
-    const home = column ? this.columnEl : this.filterPanel
+    const expanded = column || (!roomy && this.compactColumnOpen)
+    // In a split pane, keep the calendar and terms within reach without shrinking the post list.
+    const parent = roomy ? this.splitEl : this.toolbar
+    if (this.columnEl.parentElement !== parent) {
+      parent.insertBefore(this.columnEl, roomy ? this.mainEl : this.filterPanel)
+    }
+    const home = expanded ? this.columnEl : this.filterPanel
     if (this.termsEl.parentElement !== home) home.appendChild(this.termsEl)
     this.termsEl.toggle(this.hasTerms)
-    this.columnEl.toggle(column)
-    // Without the room for a column the chart goes above the list. Hiding the column hides the chart too.
-    if (column) this.activity.place(this.columnEl, this.columnEl.firstElementChild as HTMLElement | null, true)
-    else if (!roomy) this.activity.place(this.mainEl, this.toolbar, false)
+    this.columnEl.toggle(expanded)
+    // In compact panes the activity disclosure and the full calendar share one chart.
+    if (expanded) this.activity.place(this.columnEl, this.columnEl.firstElementChild as HTMLElement | null, true)
+    else if (!roomy) this.activity.place(this.activityPanel, null, false)
+    this.activityPanel.toggle(!roomy && !expanded && this.plugin.store.content.pages.length > 0)
     this.activity.el.toggle(column || !roomy)
-    this.columnButton.toggle(roomy)
-    this.columnButton.setAttribute('aria-expanded', String(column))
-    this.splitEl.toggleClass('is-stacked', width - (column ? COLUMN_WIDTH : 0) < BESIDE_FROM)
+    this.columnButton.setAttribute('aria-expanded', String(expanded))
+    if (this.stacked !== layout.stacked && this.selected) {
+      this.rightOpen = this.stackedOpen = this.stacked ? this.stackedOpen : this.rightOpen
+    }
+    this.stacked = layout.stacked
+    this.splitEl.toggleClass('is-stacked', this.stacked)
+    this.showRightPanel(this.stacked ? this.stackedOpen : this.rightOpen)
     this.countFilters()
   }
 
@@ -379,10 +470,33 @@ export class HomeView extends ItemView {
     }
   }
 
+  private renderSiteSummary() {
+    const { store } = this.plugin
+    const el = this.statsEl
+    el.toggle(store.ready)
+    if (!store.ready) return
+    const { pages, collections } = store.content
+    const { posts, rows } = siteStats(pages, collections, store.site)
+    el.empty()
+    el.createEl('h3', { text: 'Site overview' })
+    el.createDiv({ cls: 'hwb-hint', text: `${posts.toLocaleString()} ${posts === 1 ? 'post' : 'posts'} · ${pages.length.toLocaleString()} Markdown files` })
+    const table = el.createDiv({ cls: 'hwb-stats-scroll' }).createEl('table', { attr: { 'aria-label': 'Site content by language' } })
+    const head = table.createEl('thead').createEl('tr')
+    head.createEl('th', { text: 'Content', attr: { scope: 'col' } })
+    for (const { key, label } of store.site.languages) head.createEl('th', { text: key, title: label, attr: { scope: 'col' } })
+    const body = table.createEl('tbody')
+    for (const { label, values } of rows) {
+      const row = body.createEl('tr')
+      row.createEl('th', { text: label, attr: { scope: 'row' } })
+      for (const count of values) row.createEl('td', { text: count.toLocaleString() })
+    }
+  }
+
   private update() {
     this.day = today()
     this.renderBar()
     this.updateProblem()
+    this.renderSiteSummary()
     this.applyFilter(false)
     this.updateSelects()
   }
@@ -401,6 +515,7 @@ export class HomeView extends ItemView {
     const byStatus = (status: PageFilter['draft']) => (status === 'all' ? anyStatus
       : anyStatus.filter((p) => pageState(p, store.site, now) === (status === 'published' ? 'live' : status)))
     this.results = byStatus(this.filter.draft)
+    if (fromTop && this.selected && !this.results.some((page) => page.path === this.selected)) this.select(null)
     // All terms of the collection, so that they don't move around while searching or picking a day.
     const inReach = filterPages(all, { ...EMPTY_FILTER, folder }, store.site, this.wantsTranslation, now)
     const groups = [...new Set([...taxonomiesOf(store.site), ...Object.keys(picked)])].map((name) => {
@@ -432,8 +547,9 @@ export class HomeView extends ItemView {
     this.countEl.toggleClass('hwb-only-spoken', store.ready)
     this.clearButton.toggle(filtered)
 
-    this.table.toggle(this.results.length > 0)
-    this.table.toggleClass('is-translating', this.filter.missingLanguage !== '')
+    this.renderActiveFilters()
+    this.body.toggle(this.results.length > 0)
+    this.body.toggleClass('is-translating', this.filter.missingLanguage !== '')
     this.emptyEl.toggle(this.results.length === 0)
     this.emptyEl.setText(!store.ready ? 'Reading pages…'
       : all.length ? 'No pages match these filters.'
@@ -454,6 +570,7 @@ export class HomeView extends ItemView {
   private countFilters() {
     const terms = this.columnEl.contains(this.termsEl) ? 0 : Object.values(this.filter.terms).flat().length
     const count = MORE_FILTERS.filter((key) => isSet(this.filter, key)).length + terms
+    this.filterButton.setAttribute('aria-label', count ? `Filters (${count} active)` : 'Filters')
     this.filterCount.setText(String(count))
     this.filterCount.toggle(count > 0)
   }
@@ -498,13 +615,14 @@ export class HomeView extends ItemView {
   }
 
   private renderRow(page: PageEntry) {
-    const row = this.body.createEl('tr', { attr: { 'data-path': page.path } })
+    const row = this.body.createEl('li', { attr: { 'data-path': page.path } })
     if (page.path === this.selected) row.setAttribute('aria-current', 'true')
     row.addEventListener('click', (evt) => {
       if ((evt.target as HTMLElement).closest('a, button')) return
       this.select(page.path)
     })
-    const title = row.createEl('td', { cls: 'hwb-title' })
+    const content = row.createDiv({ cls: 'hwb-post-info' })
+    const title = content.createDiv({ cls: 'hwb-title' })
     const link = title.createEl('a', { text: page.title, href: '#', title: page.path, attr: { 'data-focus-key': page.path } })
     const open = (evt: MouseEvent) => {
       evt.preventDefault()
@@ -515,20 +633,27 @@ export class HomeView extends ItemView {
     link.addEventListener('auxclick', (evt) => { if (evt.button === 1) open(evt) })
     // Moving needs Hugo, to keep the old address working.
     if (ON_COMPUTER) row.addEventListener('contextmenu', (evt) => this.showRowMenu(evt, page))
-    if (page.bundle) this.renderFiles(title, page.bundle)
+    renderState(title, page, this.plugin.store.site)
     if (page.error) {
       const label = `Front matter cannot be read: ${page.error}`
       setIcon(title.createSpan({ cls: 'hwb-row-error', attr: { role: 'img', 'aria-label': label } }), 'alert-triangle')
     }
-    const folder = row.createEl('td', { cls: 'hwb-folder' })
+    const metadata = content.createDiv({ cls: 'hwb-post-meta' })
+    metadata.createSpan({ cls: 'hwb-date', text: page.date ?? 'No date' })
+    const path = contentRelative(page.path, this.plugin.store.site)
+    const folder = metadata.createSpan({ cls: 'hwb-folder', title: path })
     if (page.folder) {
-      folder.createEl('button', { cls: 'hwb-folder-link', text: page.folder, title: page.folder, attr: { type: 'button', 'aria-label': `Show only ${page.folder}`, 'data-focus-key': `${page.path}|folder` } })
+      folder.createEl('button', { cls: 'hwb-folder-link', text: page.folder + '/', attr: { type: 'button', 'aria-label': `Show only ${page.folder}`, 'data-focus-key': `${page.path}|folder` } })
         .addEventListener('click', () => this.setFilter({ folder: page.folder }))
-    } else folder.setText('/')
-    row.createEl('td', { cls: 'hwb-date', text: page.date ?? 'No date' }).toggleClass('is-empty', !page.date)
-    const status = row.createEl('td', { cls: 'hwb-status' })
-    renderState(status, page, this.plugin.store.site)
-    renderLanguageChips(row.createEl('td', { cls: 'hwb-languages' }), this.plugin, page, this.wantsTranslation(page))
+    }
+    const directory = path.slice(0, path.lastIndexOf('/') + 1)
+    const bundle = directory.slice(page.folder ? page.folder.length + 1 : 0)
+    if (bundle || !directory) folder.createSpan({ text: bundle || '/' })
+    if (page.bundle) this.renderFiles(metadata, page.bundle)
+    if (this.plugin.store.site.languages.length > 1) {
+      const tools = row.createDiv({ cls: 'hwb-row-tools' })
+      renderLanguageChips(tools, this.plugin, page, this.wantsTranslation(page), true)
+    }
   }
 
   private showRowMenu(evt: MouseEvent, page: PageEntry) {

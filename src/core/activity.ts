@@ -1,3 +1,4 @@
+import { translationGroup } from './pages'
 import type { PageEntry } from '../types'
 
 export interface ActivityDay { date: string; count: number; level: 0 | 1 | 2 | 3 | 4 }
@@ -10,7 +11,12 @@ const levelOf = (count: number) => (count >= 5 ? 4 : count >= 3 ? 3 : count) as 
 /** One page per translation group: a translation is not another post. Keeps the first. */
 export function withoutTranslations(pages: PageEntry[]): PageEntry[] {
   const seen = new Set<string>()
-  return pages.filter(({ translationKey }) => !seen.has(translationKey) && !!seen.add(translationKey))
+  return pages.filter((page) => {
+    const group = translationGroup(page)
+    if (seen.has(group)) return false
+    seen.add(group)
+    return true
+  })
 }
 
 function countDays(pages: PageEntry[]): Map<string, number> {

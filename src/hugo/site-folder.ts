@@ -5,6 +5,13 @@ import type { HugoSite } from '../types'
 export class SitePaths {
   constructor(readonly vaultRoot: string, readonly siteRoot: string) {}
 
+  /** Log messages may use either absolute or site-relative filenames. */
+  diagnosticPath(file: string): string | null {
+    const absolute = node.path.resolve(this.siteRoot, file)
+    if (within(this.siteRoot, absolute) === null) return null
+    return within(this.vaultRoot, absolute)?.normalize('NFC') ?? null
+  }
+
   /** Null when the file is not in the vault. The vault itself is "". */
   toVault(sitePath: string): string | null { return within(this.vaultRoot, node.path.join(this.siteRoot, sitePath)) }
 

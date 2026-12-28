@@ -12,8 +12,6 @@ export interface Shortcode {
   hint?: string
   /** It has text between an opening and a closing tag. Hugo refuses the page when that does not match the template. */
   inner: boolean
-  /** The first version of Hugo that has it, when that is not all we support. An older one stops the build over it. */
-  since?: string
 }
 
 const own = (name: string, params: string[], inner = false): Shortcode => ({ name, from: 'hugo', params, positional: 0, inner })
@@ -26,11 +24,11 @@ export const HUGO_SHORTCODES: Shortcode[] = [
   byPosition('highlight', 'language', true),
   byPosition('instagram', 'post ID'),
   byPosition('param', 'name'),
-  { ...own('qr', [], true), since: '0.141' },
+  own('qr', [], true),
   byPosition('ref', 'page'),
   byPosition('relref', 'page'),
   byPosition('vimeo', 'video ID'),
-  { ...own('x', ['user', 'id']), since: '0.141' },
+  own('x', ['user', 'id']),
   byPosition('youtube', 'video ID'),
 ]
 

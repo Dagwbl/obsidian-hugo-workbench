@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        hugo: ['0.140.0', latest]
+        hugo: ['0.160.0', latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -22,10 +22,17 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      # The newest Hugo for macOS comes as an installer, which the action below cannot use.
+      # macOS releases are installer packages. Extract the pinned binary without installing it.
       - if: runner.os == 'macOS' && matrix.hugo == 'latest'
         run: brew install hugo
-      - if: runner.os != 'macOS' || matrix.hugo != 'latest'
+      - if: runner.os == 'macOS' && matrix.hugo != 'latest'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL "https://github.com/gohugoio/hugo/releases/download/v${{ matrix.hugo }}/hugo_extended_${{ matrix.hugo }}_darwin-universal.pkg" -o hugo.pkg
+          echo "6519e22fce29f9b8cb4ca68fbb4157ac2cb43ce631ecbc404cd39fcd6b734183  hugo.pkg" | shasum -a 256 -c -
+          pkgutil --expand-full hugo.pkg hugo-minimum
+          echo "$PWD/hugo-minimum/Payload" >> "$GITHUB_PATH"
+      - if: runner.os != 'macOS'
         uses: peaceiris/actions-hugo@v3.3.0
         with:
           hugo-version: ${{ matrix.hugo }}

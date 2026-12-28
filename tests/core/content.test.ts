@@ -27,7 +27,7 @@ function check(text: string, { path = 'content/posts/a.md', site = SITE, ...over
     exists: (p) => all.includes(p),
     resolve: (link) => all.find((f) => [`/${f}`, `/${f}`.replace(/\.md$/, '')].some((x) => x.endsWith(`/${link.replace(/^(\.\.?\/)+/, '')}`))) ?? null,
     staticAddress: (p) => (p.startsWith('static/') ? p.slice(7) : null),
-    isPublished: async (address) => published.includes(address),
+    isPublished: async (address, tree) => tree === 'assets' ? false : tree === 'static' ? address === 'img/s.png' : published.includes(address),
     place: async (p, folder) => ({ path: `${folder}/${p.slice(p.lastIndexOf('/') + 1)}`, copy: true }),
     ...over,
   })
@@ -37,7 +37,7 @@ const fixed = async (text: string, options?: Parameters<typeof check>[1]) => app
 describe('links between posts', () => {
   it.each([
     ['[[b]]', '[b](b.md)'], ['[[b|the [other] one]]', '[[b|the [other] one]]'], ['[[b|other]]', '[other](b.md)'],
-    ['[[b#My Heading: x]]', '[b](b.md#my-heading-x)'], ['[[b#^block]]', '[b](b.md)'], ['[[#Here]]', '[Here](#here)'],
+    ['[[b#My Heading: x]]', '[b](b.md#my-heading-x)'], ['[[b#^block]]', '[[b#^block]]'], ['## Here\n[[#Here]]', '## Here\n[Here](#here)'],
     ['[[c d]]', '[c d](../other/c%20d.md)'], ['[[trip/index]]', '[T](trip/index.md)'], ['[x](c%20d.md)', '[x](../other/c%20d.md)'],
   ])('%s', async (before, after) => expect(await fixed(before)).toBe(after))
 
@@ -85,7 +85,7 @@ describe('images', () => {
   })
 
   it('leaves alone what works', async () => {
-    expect(await check('![a](/img/s.png) ![b](/blog/img/s.png) ![c](../near.png) ![d](../../img/s.png)')).toEqual([])
+    expect(await check('![b](/blog/img/s.png) ![c](../near.png) ![d](../../img/s.png)')).toEqual([])
     expect(await check('![a](in.png) ![b](./in.png)', bundle)).toEqual([])
   })
 
@@ -104,3 +104,55 @@ it('puts comments first in importance, and respects the theme and the settings',
 })
 
 it('names headings as Hugo does', () => expect(headingId('My Head: a (b) & c_d 中文!')).toBe('my-head-a-b--c_d-中文'))
+
+describe('checking destinations', () => {
+  it('finds missing fragments and recognizes generated, repeated and explicit IDs', async () => {
+    const text = `## Test heading
+## Test heading
+## New {#custom}
+## 中文
+<a id="inline"></a>
+[one](#test-heading) [two](#test-heading-1) [three](#custom) [four](#inline) [five](#%E4%B8%AD%E6%96%87)
+[broken](#Test%20heading)
+~~~
+## Example
+~~~
+[example](#example)`
+    const problems = await check(text)
+    expect(problems).toHaveLength(2)
+    expect(problems[0]?.message).toContain('Did you mean "#test-heading"')
+    expect(problems[1]?.message).toContain('#example')
+    expect(await check(text, { site: { ...SITE, renders: { customHeadings: true } } })).toEqual([])
+  })
+
+  it('checks anchors in other notes and known permalinks, leaving unknown web routes alone', async () => {
+    const problems = await check('[a](b.md#yes) [b](b.md#no) [c](/blog/posts/b/#gone) [d](/tags/xyz/#unknown) [[b#Gone]]', {
+      anchors: async () => new Set(['yes']),
+      pageAtUrl: (url) => url === 'https://h.io/blog/posts/b/' ? build('content/posts/b.md', SITE) : undefined,
+    })
+    expect(problems.map((p) => p.snippet)).toEqual(['[b](b.md#no)', '[c](/blog/posts/b/#gone)', '[[b#Gone]]'])
+    expect(problems.every((p) => !p.fix)).toBe(true)
+  })
+
+  it('reports references, HTML and attachments without changing shared destinations', async () => {
+    const text = '[read][a]\n![picture][b]\n<a href="b.md">note</a> <img src="gone.png">\n[file](gone.pdf)\n\n[a]: missing.md\n[b]: pic%201.png'
+    const problems = await check(text, { path: 'content/posts/trip/index.md' })
+    expect(problems.map((p) => p.line)).toEqual([1, 2, 3, 3, 4])
+    expect(problems.every((p) => !p.fix)).toBe(true)
+    expect(await check(text, { ignored: ['links'] })).toEqual([])
+  })
+
+  it('keeps queries, fragments and titles intact and avoids lossy shortcode fixes', async () => {
+    const path = 'content/posts/trip/index.md'
+    expect(await fixed('![img](../../../media/pic%201.png?size=4#xy "caption")', { path })).toBe('![img](pic%201.png?size=4#xy "caption")')
+    expect(await fixed('[go](c%20d.md?mode=1#Exact_ID "title")')).toBe('[go](../other/c%20d.md?mode=1#Exact_ID "title")')
+    expect(await fixed('[go](b.md?mode=1#part)', { site: { ...SITE, renders: { links: false } } })).toBe('[go](b.md?mode=1#part)')
+  })
+
+  it('distinguishes static URLs from source paths and recognizes image assets only with hooks', async () => {
+    expect(await fixed('![](/img/s.png?v=1) ![](img/s.png)')).toBe('![](/blog/img/s.png?v=1) ![](/blog/img/s.png)')
+    const isPublished = async (address: string, tree?: string) => tree === 'assets' && address === 'hero.png'
+    expect(await check('![](hero.png)', { isPublished, site: { ...SITE, renders: { images: true } } })).toEqual([])
+    expect(await check('![](hero.png)', { isPublished, site: { ...SITE, renders: { images: false } } })).toHaveLength(1)
+  })
+})

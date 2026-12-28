@@ -74,7 +74,7 @@ export class MovePostModal extends Modal {
     const { store } = this.plugin
     if (!store.cli) return { problem: 'Moving needs Hugo, to find the old and new addresses.' }
     if (store.problem) return { problem: store.problem }
-    if (this.clashing.length) return { problem: `${this.clashing.join(' and ')} claim the same language. Rename one of them first.` }
+    if (this.clashing.length) return { problem: `${this.clashing.join(' and ')} claim the same language. Check their translation keys and language settings first.` }
     const broken = this.versions.find((p) => p.error)
     if (broken) return { problem: `The front matter of ${broken.path} has a mistake. Correct it first.` }
     if (!this.folder.trim()) return { problem: '' }
@@ -83,6 +83,7 @@ export class MovePostModal extends Modal {
     if (issue) return { problem: issue }
     const renames = planMove(this.versions, folder, store.site)
     if (!renames.length) return { problem: 'It is already there.' }
+    if (new Set(renames.map((r) => r.to)).size !== renames.length) return { problem: 'Two translations would move to the same path.' }
     const problem = moveProblem(this.versions, folder, store.content.pages)
     if (problem) return { problem }
     const taken = renames.find(({ to }) => this.app.vault.getAbstractFileByPath(to))
@@ -141,7 +142,7 @@ export async function giveFolder(plugin: HugoWorkbenchPlugin, page: PageEntry): 
   try {
     if (!store.cli || store.problem) throw new Error(store.problem ?? 'Still looking for Hugo. Try again in a moment.')
     const { existing, conflicts } = store.statusOf(page)
-    if (conflicts.length) throw new Error(`${conflicts.join(' and ')} claim the same language. Rename one of them first.`)
+    if (conflicts.length) throw new Error(`${conflicts.join(' and ')} claim the same language. Check their translation keys and language settings first.`)
     const versions = Object.values(existing).flatMap((path) => store.get(path) ?? [])
     const problem = bundleProblem(versions, store.all)
     if (problem) throw new Error(problem)

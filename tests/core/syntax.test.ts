@@ -33,7 +33,7 @@ describe('findSyntax', () => {
     ['a fence', '```\n[[a]] %% b %%\n```\n'], ['a fence of tildes', '~~~md\n```\n==a==\n~~~\n'], ['a fence in a list', '- ```\n  [[a]]\n  ```\n'],
     ['code', 'x `[[a]]` y ``==b` c==``'], ['an indented block', 'x\n\n    [[a]]\n    ==b==\n'], ['an HTML comment', '<!-- [[a]] -->'],
     ['a shortcode', '{{< fig src="a.png" t="==b==" >}} [x]({{< ref "b.md" >}})'], ['math', '$a==b==c$ and $$\n[[a]]\n$$'],
-    ['web addresses', '[a](https://h.io/x.md) <https://h.io/?a==b&c==d> [b](//h.io) [c](#d) [e](mailto:x@h.io)'],
+    ['web addresses', '[a](https://h.io/x.md) <https://h.io/?a==b&c==d> [b](//h.io) [e](mailto:x@h.io)'],
     ['comparisons', 'a == b == c\n\nTitle\n=====\n'], ['a matrix', '[[1,2],[3,4]]'], ['a percentage', '100%% sure'],
   ])('ignores %s', (_name, text) => expect(kinds(text)).toEqual([]))
 
@@ -60,4 +60,26 @@ describe('findSyntax', () => {
     for (const text of ['['.repeat(50_000), '[](('.repeat(20_000), '%'.repeat(50_001), '=='.repeat(30_000), '`'.repeat(3) + ' `'.repeat(20_000), '$a '.repeat(20_000)]) findSyntax(text)
     expect(performance.now() - start).toBeLessThan(5000)
   })
+})
+
+it('reads full, collapsed and shortcut references, with the line of the use', () => {
+  const text = '[Read][My   Note]\n![Cover][]\n[Caption]\n\n[my note]: <posts/a b.md#intro> "Title"\n[cover]: cover.png?v=3\n[caption]: file.pdf\n[unused]: missing.md'
+  const findings = findSyntax(text)
+  expect(findings.map((f) => [f.kind, f.line, f.target, f.form])).toEqual([
+    ['link', 1, 'posts/a b.md', 'reference'], ['image', 2, 'cover.png', 'reference'], ['link', 3, 'file.pdf', 'reference'],
+  ])
+  expect(findings[0]!.heading).toBe('intro')
+  expect(findings[1]!.suffix).toBe('?v=3')
+})
+
+it('reads local HTML attributes without confusing data attributes, code and other protocols', () => {
+  const text = `<a title="x > y" href='post.md#ID'>go</a>
+<IMG data-src="wrong.png" src=good.png>
+<img src="https://external.test/a.png"> <a href="mailto:a@test">x</a>
+<img src="{{< image >}}"> <!-- <a href="no.md"> -->
+\`<img src="inline.png">\`
+~~~
+<img src="code.png">
+~~~`
+  expect(findSyntax(text).map((f) => [f.kind, f.target, f.form])).toEqual([['link', 'post.md', 'html'], ['image', 'good.png', 'html']])
 })

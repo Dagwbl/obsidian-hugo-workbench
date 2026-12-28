@@ -3,7 +3,8 @@ import type { Editor, EditorPosition, EditorSuggestContext, EditorSuggestTrigger
 import { describeShortcode, shortcodeTyping, writeShortcode } from '../core/shortcodes'
 import type { Insertion, Shortcode, ShortcodeTyping } from '../core/shortcodes'
 import type HugoWorkbenchPlugin from '../main'
-import { keepFocus, messageOf, nameArea } from './util'
+import { insertResource } from './resources'
+import { labelButton, keepFocus, messageOf, nameArea } from './util'
 
 const sourceOf = ({ from, module }: Shortcode) => (from === 'site' ? 'Your site' : from === 'hugo' ? 'Hugo' : module ?? 'Your theme')
 
@@ -103,6 +104,10 @@ export class InsertPanel extends Component {
   constructor(el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin) {
     super()
     el.addClass('hwb-insert')
+    labelButton(el, 'image-plus', 'Insert image or file…', () => {
+      const page = plugin.store.get(plugin.app.workspace.getActiveFile()?.path ?? '')
+      if (page) insertResource(plugin, page)
+    }).addEventListener('mousedown', (event) => event.preventDefault())
     this.search = el.createEl('input', { type: 'search', placeholder: 'Insert a shortcode…', attr: { 'aria-label': 'Find a shortcode', spellcheck: 'false' } })
     this.search.addEventListener('input', () => this.render())
     this.search.addEventListener('keydown', (evt) => {

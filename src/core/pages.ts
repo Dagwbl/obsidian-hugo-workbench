@@ -44,6 +44,7 @@ export function pageDates(row: HugoListRow | undefined, data: Record<string, unk
 }
 
 export function pageState(page: PageEntry, site: HugoSite, now = Date.now()): PageState {
+  if (page.error) return 'unknown'
   if (page.draft) return 'draft'
   if (page.expireAt !== null && page.expireAt <= now && !site.buildExpired) return 'expired'
   if (page.publishAt !== null && page.publishAt > now && !site.buildFuture) return 'scheduled'
@@ -77,7 +78,7 @@ export function buildPage(path: string, text: string, site: HugoSite, row?: Hugo
     path,
     title: title || (isIndex && parent ? parent.slice(parent.lastIndexOf('/') + 1) : name),
     date: writtenDay(getField(data, 'date')),
-    draft: /^(true|t|1)$/i.test(asText(getField(data, 'draft'))),
+    draft: row?.draft === true || /^(true|t|1)$/i.test(asText(getField(data, 'draft'))),
     ...pageDates(row, data),
     terms: Object.fromEntries(taxonomiesOf(site).map((name) => [name, toTerms(getField(data, name))] as const).filter(([, terms]) => terms.length)),
     folder: isBundle ? parent.slice(0, Math.max(0, parent.lastIndexOf('/'))) : parent,
@@ -86,7 +87,8 @@ export function buildPage(path: string, text: string, site: HugoSite, row?: Hugo
     description: asText(getField(data, 'description')).trim(),
     weight: Number(asText(getField(data, 'weight'))) || 0,
     language,
-    translationKey: key,
+    pathKey: key,
+    translationKey: asText(getField(data, 'translationKey')),
     permalink: row?.permalink || null,
     ...(error ? { error } : {}),
   }
@@ -99,11 +101,28 @@ export const inContent = (path: string, site: HugoSite) =>
 /** Path below the content folder that holds it. */
 export const contentRelative = (path: string, site: HugoSite) => locate(path, site).relative
 
+// A key that looks like another page's path still names a separate group.
+export function translationGroup(page: PageEntry): string {
+  return page.translationKey ? `${page.kind}:key:${page.translationKey}` : `path:${page.pathKey}`
+}
+
+export function translationGroups(pages: PageEntry[]): Map<string, PageEntry[]> {
+  const groups = new Map<string, PageEntry[]>()
+  for (const page of pages) {
+    const key = translationGroup(page)
+    const group = groups.get(key)
+    if (group) group.push(page)
+    else groups.set(key, [page])
+  }
+  return groups
+}
+
 export function translationStatus(page: PageEntry, all: PageEntry[], site: HugoSite): TranslationStatus {
+  const group = translationGroup(page)
   const existing: Record<string, string> = { [page.language]: page.path }
   const byLanguage = new Map<string, Set<string>>([[page.language, new Set([page.path])]])
   for (const other of all) {
-    if (other.translationKey !== page.translationKey) continue
+    if (translationGroup(other) !== group) continue
     existing[other.language] ??= other.path
     const paths = byLanguage.get(other.language) ?? new Set()
     byLanguage.set(other.language, paths.add(other.path))
@@ -120,7 +139,7 @@ export function translationPath(page: PageEntry, language: string, site: HugoSit
   const target = site.languages.find((l) => l.key === language)
   if (!target) throw new Error(`"${language}" is not a language of this site`)
   const extension = /\.[^./]+$/.exec(page.path)?.[0] ?? '.md'
-  const base = join(cleanDir(target.contentDir), page.translationKey)
+  const base = join(cleanDir(target.contentDir), page.pathKey)
   const plain = base + extension
   // Follow the source's naming style, but only drop the suffix where the folder alone says the language.
   const plainWorks = !locate(page.path, site).hasSuffix && locate(plain, site).language === language
@@ -148,16 +167,16 @@ export function filterPages(all: PageEntry[], filter: PageFilter, site: HugoSite
   const state = filter.draft === 'published' ? 'live' : filter.draft
   const text = fold(filter.text.trim())
   const wanted = Object.entries(filter.terms).flatMap(([name, terms]) => terms.map((term) => [name, fold(term)] as const))
-  const translated = new Set(all.filter((p) => p.language === filter.missingLanguage).map((p) => p.translationKey))
+  const translated = new Set(all.filter((p) => p.language === filter.missingLanguage).map(translationGroup))
   return all
     .filter((p) =>
-      (!text || fold(p.title).includes(text) || fold(p.path).includes(text))
+      (!text || fold(p.title).includes(text) || fold(p.path).includes(text) || fold(p.translationKey).includes(text))
       && (!filter.folder || (filter.folder === MAIN_SECTIONS ? inMainSections(p, site) : inFolder(p, filter.folder)))
       && (!filter.language || p.language === filter.language)
       && (filter.draft === 'all' || pageState(p, site, now) === state)
       && wanted.every(([name, term]) => p.terms[name]?.some((t) => fold(t) === term))
       && (!filter.from || (p.date !== null && p.date >= filter.from))
       && (!filter.to || (p.date !== null && p.date <= filter.to))
-      && (!filter.missingLanguage || (translatable(p) && !translated.has(p.translationKey))))
+      && (!filter.missingLanguage || (translatable(p) && !translated.has(translationGroup(p)))))
     .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || a.path.localeCompare(b.path))
 }

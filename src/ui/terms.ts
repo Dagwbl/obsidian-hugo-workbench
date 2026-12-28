@@ -29,6 +29,7 @@ export class TermLists {
   /** Groups that no post uses are left out. */
   render(groups: TermGroup[]) {
     const used = groups.filter((group) => group.terms.size > 0)
+    used.sort((a, b) => Number(addsUp(a.name)) - Number(addsUp(b.name)))
     for (const [name, list] of this.lists) {
       if (used.some((group) => group.name === name)) continue
       list.el.remove()
@@ -53,8 +54,10 @@ class TermList {
 
   constructor(parent: HTMLElement, private readonly name: string, private readonly toggle: (term: string) => void) {
     this.el = parent.createDiv({ cls: 'hwb-terms' })
+    this.el.toggleClass('hwb-tags', addsUp(name))
     // Sites have many short tags, and a few categories or series with longer names.
     this.el.toggleClass('is-list', !addsUp(name))
+    this.el.toggleClass('is-bounded', /^(categories|series)$/i.test(name))
     const label = name.charAt(0).toUpperCase() + name.slice(1)
     this.el.createDiv({ cls: 'hwb-filter-label', text: label, attr: { 'aria-hidden': 'true' } })
     this.search = this.el.createEl('input', { cls: 'hwb-term-search', type: 'search', placeholder: `Find in ${name}`, attr: { 'aria-label': `Find in ${name}` } })
@@ -67,10 +70,12 @@ class TermList {
     this.last = group
     const { terms, picked, useful } = group
     const sorted = [...terms.keys()].sort((a, b) => COLLATOR.compare(a, b))
-    const searchable = this.all && sorted.length >= MANY
+    const bounded = this.el.hasClass('is-bounded')
+    const expanded = bounded || this.all
+    const searchable = expanded && sorted.length >= MANY
     this.search.toggle(searchable)
     const wanted = searchable ? this.search.value.trim().toLowerCase() : ''
-    const often = new Set(this.all ? sorted : [...sorted].sort((a, b) => terms.get(b)! - terms.get(a)!).slice(0, FEW))
+    const often = new Set(expanded ? sorted : [...sorted].sort((a, b) => terms.get(b)! - terms.get(a)!).slice(0, FEW))
     const shown = sorted.filter((term) => picked.includes(term) || (often.has(term) && term.toLowerCase().includes(wanted)))
     const signature = JSON.stringify([shown.map((term) => [term, terms.get(term), picked.includes(term), useful.has(term)]), sorted.length, this.all])
     if (signature === this.signature) return
@@ -80,13 +85,14 @@ class TermList {
       for (const term of shown) {
         const on = picked.includes(term)
         const button = this.listEl.createEl('button', { cls: 'hwb-term', attr: { type: 'button', 'aria-pressed': String(on), 'data-focus-key': `term|${term}` } })
+        if (bounded) button.title = term
         button.createSpan({ cls: 'hwb-term-name', text: term })
         button.createSpan({ cls: 'hwb-term-count', text: String(terms.get(term)) })
         button.toggleClass('is-on', on)
         button.disabled = !on && !useful.has(term)
         button.addEventListener('click', () => this.toggle(term))
       }
-      if (sorted.length <= FEW) return
+      if (bounded || sorted.length <= FEW) return
       this.listEl.createEl('button', {
         cls: 'hwb-text-button', text: this.all ? `Fewer ${this.name}` : `${sorted.length - shown.length} more`,
         attr: { type: 'button', 'data-focus-key': 'more', 'aria-expanded': String(this.all) },
