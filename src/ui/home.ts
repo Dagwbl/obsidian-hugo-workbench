@@ -21,7 +21,8 @@ import { AddEntryModal, startPost } from './post-type'
 import { RecentWriting } from './recent'
 import { PublishModal } from './publish'
 import { EMPTY_FILTER } from './settings'
-import { addsUp, TermLists } from './terms'
+import { TermLists } from './terms'
+import { addsUp, missingTermLabel, resetTaxonomies, taxonomyScope, termKey, termLabel } from '../core/taxonomy-filters'
 import { formatDay, iconButton, keepFocus, labelButton, nameArea, showMenu } from './util'
 
 export const HOME_ICON = 'hugo-workbench'
@@ -317,7 +318,7 @@ export class HomeView extends ItemView {
     this.addInput(dates, 'to', 'date', 'To date')
 
     this.termsEl = this.filterPanel.createDiv({ cls: 'hwb-term-lists' })
-    this.termLists = new TermLists(this.termsEl, (group, term) => this.toggleTerm(group, term))
+    this.termLists = new TermLists(this.termsEl, (group, term) => this.toggleTerm(group, term), (group) => this.setFilter({ terms: resetTaxonomies(this.filter.terms, group) }))
 
     const summary = this.toolbar.createDiv({ cls: 'hwb-summary' })
     const tabs = summary.createDiv({ cls: 'hwb-tabs', attr: { role: 'group', 'aria-label': 'Status' } })
@@ -355,7 +356,7 @@ export class HomeView extends ItemView {
         this.setFilter({ from: '', to: '' })
       })
       for (const [group, picked] of Object.entries(terms)) {
-        for (const term of picked) add(`${group} · ${term}`, () => this.toggleTerm(group, term))
+        for (const term of picked) add(`${group} · ${termLabel(group, term)}`, () => this.toggleTerm(group, term))
       }
       el.toggle(el.childElementCount > 0)
     })
@@ -399,8 +400,10 @@ export class HomeView extends ItemView {
   }
 
   private toggleTerm(group: string, term: string) {
-    const { [group]: picked = [], ...others } = this.filter.terms
-    const now = picked.includes(term) ? picked.filter((t) => t !== term) : addsUp(group) ? [...picked, term] : [term]
+    const picked = this.filter.terms[group] ?? []
+    const others = resetTaxonomies(this.filter.terms, group)
+    const unpicked = picked.filter((t) => termKey(t) !== termKey(term))
+    const now = unpicked.length !== picked.length ? unpicked : addsUp(group) ? [...picked, term] : [term]
     this.setFilter({ terms: now.length ? { ...others, [group]: now } : others })
   }
 
@@ -519,13 +522,27 @@ export class HomeView extends ItemView {
     // All terms of the collection, so that they don't move around while searching or picking a day.
     const inReach = filterPages(all, { ...EMPTY_FILTER, folder }, store.site, this.wantsTranslation, now)
     const groups = [...new Set([...taxonomiesOf(store.site), ...Object.keys(picked)])].map((name) => {
-      const terms = new Map<string, number>()
-      for (const term of inReach.flatMap((p) => p.terms[name] ?? [])) terms.set(term, (terms.get(term) ?? 0) + 1)
-      // A picked term stays in sight, or there is no way to let go of it.
-      for (const term of picked[name] ?? []) terms.set(term, terms.get(term) ?? 0)
-      const within = addsUp(name) || !picked[name] ? this.results
-        : filterPages(all, { ...this.filter, terms: { ...picked, [name]: [] } }, store.site, this.wantsTranslation, now)
-      return { name, terms, picked: picked[name] ?? [], useful: new Set(within.flatMap((p) => p.terms[name] ?? [])) }
+      const selected = picked[name] ?? []
+      const labels = new Map(selected.map((term) => [termKey(term), term]))
+      for (const page of inReach) {
+        for (const term of page.terms[name] ?? []) {
+          const key = termKey(term)
+          if (!labels.has(key)) labels.set(key, term)
+        }
+      }
+      const terms = new Map([...labels.values()].map((term) => [term, 0]))
+      const within = filterPages(all, { ...this.filter, terms: taxonomyScope(picked, name) }, store.site, this.wantsTranslation, now)
+      for (const page of within) {
+        const values = page.terms[name]
+        const options = values?.length ? values : missingTermLabel(name) ? [''] : []
+        for (const key of new Set(options.map(termKey))) {
+          const label = labels.get(key) ?? key
+          terms.set(label, (terms.get(label) ?? 0) + 1)
+        }
+      }
+      const remaining = resetTaxonomies(picked, name)
+      const canReset = Object.entries(picked).some(([group, values]) => values.length && !(group in remaining))
+      return { name, terms, picked: selected, canReset }
     })
     this.termLists.render(groups)
     // The column stays for a collection without any, or the page would jump.

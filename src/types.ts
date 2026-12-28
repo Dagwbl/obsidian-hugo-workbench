@@ -89,7 +89,7 @@ export interface PageFilter {
   folder: string
   language: string
   draft: 'all' | 'draft' | 'published' | 'scheduled' | 'expired'
-  /** Only pages with all of these, by the name of the taxonomy. */
+  /** Match all selected terms. An empty term means no category or series. */
   terms: Record<string, string[]>
   /** Inclusive YYYY-MM-DD bounds; "" is open. */
   from: string

@@ -1,3 +1,4 @@
+import { missingTermLabel, termKey } from './taxonomy-filters'
 import type { HugoListRow, HugoSite, PageEntry, PageFilter, PageState, TranslationStatus } from '../types'
 import { asText, getField, parseFrontMatter } from './frontmatter'
 
@@ -147,7 +148,7 @@ export function translationPath(page: PageEntry, language: string, site: HugoSit
 }
 
 // macOS can hand out decomposed filenames, which would not match typed text.
-const fold = (text: string) => text.normalize('NFC').toLowerCase()
+const fold = termKey
 
 /** Folder filter value for the site's main sections. No real folder can have this name. */
 export const MAIN_SECTIONS = '*main'
@@ -174,7 +175,9 @@ export function filterPages(all: PageEntry[], filter: PageFilter, site: HugoSite
       && (!filter.folder || (filter.folder === MAIN_SECTIONS ? inMainSections(p, site) : inFolder(p, filter.folder)))
       && (!filter.language || p.language === filter.language)
       && (filter.draft === 'all' || pageState(p, site, now) === state)
-      && wanted.every(([name, term]) => p.terms[name]?.some((t) => fold(t) === term))
+      && wanted.every(([name, term]) => term === '' && missingTermLabel(name)
+        ? !p.terms[name]?.length
+        : p.terms[name]?.some((t) => fold(t) === term))
       && (!filter.from || (p.date !== null && p.date >= filter.from))
       && (!filter.to || (p.date !== null && p.date <= filter.to))
       && (!filter.missingLanguage || (translatable(p) && !translated.has(translationGroup(p)))))
