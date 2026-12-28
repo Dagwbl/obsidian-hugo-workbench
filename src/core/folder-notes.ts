@@ -70,8 +70,8 @@ export function folderNote(folder: string, files: string[], exists: (path: strin
 function indexFile(files: string[], site: HugoSite): string | null {
   const order = [site.defaultLanguage, ...site.languages.map((l) => l.key)]
   const notes = files.filter((path) => /^_?index(\.[^/]+)?\.md$/i.test(nameOf(path))).flatMap((path) => {
-    const { language, translationKey } = buildPage(path, '', site)
-    const name = nameOf(translationKey)
+    const { language, pathKey } = buildPage(path, '', site)
+    const name = nameOf(pathKey)
     return name === 'index' || name === '_index' ? [{ path, name, rank: order.indexOf(language) }] : []
   })
   // With both files in one folder, Hugo makes it a post.

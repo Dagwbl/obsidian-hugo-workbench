@@ -193,7 +193,8 @@ export class NewPostModal extends Modal {
     if (this.app.vault.getAbstractFileByPath(path)) return { problem: `${path} already exists.` }
     const bundle = this.app.vault.getFolderByPath(path.slice(0, path.lastIndexOf('/') + 1) + name)?.children.find((f) => /^index\.(.+\.)?md$/.test(f.name))
     if (bundle) return { problem: `${bundle.path} already uses this name.` }
-    const twin = store.statusOf(buildPage(path, '', site)).conflicts.find((p) => p !== path)
+    const { pathKey, language } = buildPage(path, '', site)
+    const twin = store.all.find((p) => p.pathKey === pathKey && p.language === language)?.path
     if (twin) return { problem: `${twin} is already this page in this language.` }
     return { path }
   }

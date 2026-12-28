@@ -3,12 +3,14 @@ import type { TAbstractFile } from 'obsidian'
 import { splitContent } from '../core/collections'
 import { combineShortcodes, HUGO_SHORTCODES } from '../core/shortcodes'
 import type { Shortcode } from '../core/shortcodes'
+import { headingIds } from '../core/headings'
 import { parseFrontMatter } from '../core/frontmatter'
-import { buildPage, inContent, pageDates, translationStatus } from '../core/pages'
-import { findHugo, HugoCli, isOldHugo, OLDEST_HUGO } from '../hugo/cli'
+import { buildPage, inContent, pageDates, translationGroup, translationGroups, translationStatus } from '../core/pages'
+import { findHugo, HugoCli, isOldHugo, OLDEST_HUGO, shortVersion } from '../hugo/cli'
 import { readSite } from '../hugo/config-file'
-import { diskFiles, findShortcodes, parseMounts } from '../hugo/shortcodes'
-import type { TemplateFolder } from '../hugo/shortcodes'
+import { mountedFile, parseMounts } from '../hugo/mounts'
+import type { Mount } from '../hugo/mounts'
+import { diskFiles, findShortcodes } from '../hugo/shortcodes'
 import { findSite, SitePaths } from '../hugo/site-folder'
 import type HugoWorkbenchPlugin from '../main'
 import { node, ON_COMPUTER } from '../node'
@@ -32,6 +34,7 @@ export class PageStore extends Component {
   site: HugoSite
   cli: HugoCli | null = null
   version: string | null = null
+  detectedBinary: string | null = null
   /** Null until the site has been found. */
   paths: SitePaths | null = null
   /** Content folders as the site names them, for files that are not in the vault. */
@@ -41,6 +44,8 @@ export class PageStore extends Component {
 
   private readonly pages = new Map<string, PageEntry>()
   private rows = new Map<string, HugoListRow>()
+  private readonly anchorCache = new Map<string, Promise<Set<string> | null>>()
+  private permalinks: Map<string, PageEntry> | null = null
   /** Front matter as last seen, to tell body edits from edits that matter here. */
   private readonly heads = new Map<string, string>()
   /** Latest read per path. A slower, older read finds another number here and is dropped. */
@@ -101,6 +106,7 @@ export class PageStore extends Component {
   private pagesChanged() {
     this.groups = null
     this.split = null
+    this.permalinks = null
   }
 
   /** Why Hugo data is missing or old, in plain words. */
@@ -115,28 +121,52 @@ export class PageStore extends Component {
 
   get(path: string): PageEntry | undefined { return this.pages.get(path) }
 
+  pageAtUrl(url: string): PageEntry | undefined {
+    const key = (value: string) => value.replace(/\/(?:index\.html)?$/, '')
+    if (!this.permalinks) {
+      this.permalinks = new Map()
+      for (const page of this.pages.values()) {
+        if (page.permalink) this.permalinks.set(key(page.permalink), page)
+      }
+    }
+    return this.permalinks.get(key(url))
+  }
+
+  /** Read linked notes on demand and invalidate their heading IDs on the next vault edit. */
+  anchors(path: string): Promise<Set<string> | null> {
+    const cached = this.anchorCache.get(path)
+    if (cached) return cached
+    const { vault } = this.plugin.app
+    const file = vault.getFileByPath(path)
+    if (!file) return Promise.resolve(null)
+    const pending = vault.cachedRead(file).then((text) => {
+      const fm = parseFrontMatter(text)
+      return fm.error ? null : headingIds(text.slice(fm.bodyStart))
+    }, () => null)
+    this.anchorCache.set(path, pending)
+    return pending
+  }
+
   isContent(path: string): boolean { return inContent(path, this.site) }
 
   build(path: string, text: string): PageEntry {
     return buildPage(path, text, this.site, this.rows.get(path.normalize('NFC')))
   }
 
+  hasDraftStatus(path: string): boolean {
+    return !this.problem && this.rows.get(path.normalize('NFC'))?.draft !== undefined
+  }
+
   statusOf(page: PageEntry): TranslationStatus {
-    if (!this.groups) {
-      this.groups = new Map()
-      for (const p of this.pages.values()) {
-        const group = this.groups.get(p.translationKey)
-        if (group) group.push(p)
-        else this.groups.set(p.translationKey, [p])
-      }
-    }
-    return translationStatus(page, this.groups.get(page.translationKey) ?? [], this.site)
+    this.groups ??= translationGroups([...this.content.pages, ...this.content.collections])
+    return translationStatus(page, this.groups.get(translationGroup(page)) ?? [], this.site)
   }
 
   /** Reads the site settings, all pages and their addresses again. */
   async reload() {
     const generation = ++this.generation
     this.shortcodeList = null
+    this.mountList = null
     const stale = () => generation !== this.generation
     // Asking Hugo takes a moment, so show files at once if the languages are known from last time.
     if (!this.ready && this.plugin.settings.lastSite) await this.scan(stale)
@@ -177,18 +207,29 @@ export class PageStore extends Component {
     return vaultPath.startsWith(`${this.siteFolder}/`) ? vaultPath.slice(this.siteFolder.length + 1) : null
   }
 
-  /** Whether the site publishes a file at this address. Files of themes are not known here. */
-  async isPublished(address: string): Promise<boolean> {
-    const { paths } = this
+  private mountList: Promise<Mount[] | null> | null = null
+
+  private mounts() {
+    if (!this.cli) return null
+    return this.mountList ??= this.cli.mounts().then(parseMounts).catch(() => null)
+  }
+
+  /** Static and content files have output addresses. Assets need a render hook. */
+  async isPublished(address: string, tree: 'assets' | 'static' | 'published' = 'published'): Promise<boolean> {
+    if (!address || /[\\\0:]/.test(address) || address.split('/').some((part) => part === '..')) return false
+    const dirs = tree === 'published' ? ['static', ...this.siteContentDirs] : [tree]
     if (!ON_COMPUTER) {
       const { vault } = this.plugin.app
-      // The vault may hold only the content folder. Then there is no telling, so do not call it broken.
-      const folder = vault.getFolderByPath(this.toVault('static') ?? '')
-      return !folder || [...['static', 'assets'].map((dir) => this.toVault(dir)), ...this.contentDirs].some((dir) => vault.getFileByPath(`${dir}/${address}`) !== null)
+      if (tree === 'published' && !vault.getFolderByPath(this.toVault('static') ?? '')) return true
+      const roots = tree === 'published' ? [this.toVault('static'), ...this.contentDirs] : [this.toVault(tree)]
+      return roots.some((dir) => dir !== null && vault.getFileByPath(dir ? `${dir}/${address}` : address) !== null)
     }
-    if (!paths || !address) return false
-    const places = ['static', 'assets', ...this.siteContentDirs].map((dir) => node.path.join(paths.siteRoot, dir, address))
-    return (await Promise.all(places.map((place) => node.fs.promises.access(place).then(() => true, () => false)))).includes(true)
+    const { paths } = this
+    if (!paths) return false
+    const mounts = await this.mounts()
+    if (mounts?.length) return mountedFile(mounts, address, tree)
+    const places = dirs.map((dir) => node.path.join(paths.siteRoot, dir, address))
+    return (await Promise.all(places.map((place) => node.fs.promises.stat(place).then((f) => f.isFile(), () => false)))).includes(true)
   }
 
   private shortcodeList: Promise<Shortcode[]> | null = null
@@ -198,18 +239,16 @@ export class PageStore extends Component {
 
   private async readShortcodes(): Promise<Shortcode[]> {
     const { adapter } = this.plugin.app.vault
-    const { version } = this
-    const hugoOwn = HUGO_SHORTCODES.filter(({ since }) => !since || !version || !isOldHugo(version, since))
-    const mounts = await this.cli?.mounts().then(parseMounts).catch(() => null)
-    if (mounts) return combineShortcodes(await findShortcodes(diskFiles, mounts), hugoOwn)
+    const mounts = await this.mounts()
+    if (mounts) return combineShortcodes(await findShortcodes(diskFiles, mounts), HUGO_SHORTCODES)
     // Without Hugo, take the usual folders.
     const { paths } = this
     const root = paths ? paths.siteRoot.replaceAll('\\', '/') : this.siteFolder
     const inSite = (path: string) => (root ? `${root}/${path}` : path)
     const source = paths ? diskFiles : { list: (folder: string) => adapter.list(folder), read: (path: string) => adapter.read(path) }
     const themes = await source.list(inSite('themes')).then(({ folders }) => folders, () => [])
-    const folders: TemplateFolder[] = [{ folder: inSite('layouts'), target: 'layouts', from: 'site' }, ...themes.map((theme) => ({ folder: `${theme}/layouts`, target: 'layouts', from: 'theme' as const, module: theme.slice(theme.lastIndexOf('/') + 1) }))]
-    return combineShortcodes(await findShortcodes(source, folders), hugoOwn)
+    const folders: Mount[] = [{ folder: inSite('layouts'), target: 'layouts', from: 'site' }, ...themes.map((theme) => ({ folder: `${theme}/layouts`, target: 'layouts', from: 'theme' as const, module: theme.slice(theme.lastIndexOf('/') + 1) }))]
+    return combineShortcodes(await findShortcodes(source, folders), HUGO_SHORTCODES)
   }
 
   private async runList() {
@@ -229,6 +268,11 @@ export class PageStore extends Component {
       }
       for (const [path, page] of this.pages) {
         const row = this.rows.get(path.normalize('NFC'))
+        // Cascades can change a child's draft status without changing its own file.
+        if (row?.draft !== undefined && row.draft !== page.draft) {
+          this.pages.set(path, this.build(path, this.heads.get(path) ?? ''))
+          continue
+        }
         this.pages.set(path, { ...page, permalink: row?.permalink || null, ...(row ? pageDates(row, {}) : {}) })
       }
       this.pagesChanged()
@@ -264,6 +308,7 @@ export class PageStore extends Component {
     const { settings } = this.plugin
     let cli: HugoCli | null = null
     let version: string | null = null
+    let binary: string | null = null
     let site: HugoSite | null = null
     let problem: string | null = null
     let paths: SitePaths | null = null
@@ -277,14 +322,15 @@ export class PageStore extends Component {
       paths = new SitePaths(vaultRoot, await findSite(vaultRoot, settings.siteFolder))
       step = 'Hugo could not read this site\'s settings. '
       const hugoPath = await this.plugin.adoptHugoPath()
-      const binary = await findHugo(hugoPath)
+      binary = await findHugo(hugoPath)
       if (binary) {
-        cli = new HugoCli(binary, paths.siteRoot)
-        version = await cli.version()
+        const candidate = new HugoCli(binary, paths.siteRoot)
+        version = await candidate.version()
         if (isOldHugo(version)) {
-          problem = `This Hugo is older than ${OLDEST_HUGO}, so some things may not work. Update Hugo to fix this.`
-          step = `${problem} ${step}`
+          step = ''
+          throw new Error(`Found Hugo ${shortVersion(version)} at ${binary}. Install Hugo ${OLDEST_HUGO} or later, or choose a newer Hugo path.`)
         }
+        cli = candidate
         const own = await cli.site()
         siteContentDirs = [...new Set([own.contentDir, ...own.languages.map((l) => l.contentDir)])]
         site = paths.siteInVault(own)
@@ -300,6 +346,8 @@ export class PageStore extends Component {
     }
     if (stale()) return
     this.cli = cli
+    this.mountList = null
+    this.detectedBinary = binary
     this.version = version
     this.connectProblem = problem
     this.paths = paths
@@ -334,6 +382,7 @@ export class PageStore extends Component {
   /** Returns whether anything outside the body changed. */
   private async read(file: TFile): Promise<boolean> {
     const { path } = file
+    this.anchorCache.delete(path)
     const id = ++this.readCount
     this.reads.set(path, id)
     let text: string
@@ -379,6 +428,7 @@ export class PageStore extends Component {
   private forget(path: string) {
     this.pages.delete(path)
     this.heads.delete(path)
+    this.anchorCache.delete(path)
     this.reads.delete(path)
     this.pagesChanged()
   }

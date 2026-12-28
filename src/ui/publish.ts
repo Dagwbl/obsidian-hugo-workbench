@@ -1,19 +1,31 @@
 import { MarkdownView, Modal, Notice, Setting } from 'obsidian'
-import { defaultMessage, isMedia, mentions, summarize, toPublishPage } from '../core/publish'
+import { autoSelect, defaultMessage, isMedia, mentions, summarize, toPublishPage } from '../core/publish'
 import type { PublishPage } from '../core/publish'
+import type { HugoCli } from '../hugo/cli'
 import type HugoWorkbenchPlugin from '../main'
 import type { PageState } from '../types'
-import { Git, NotPushedError } from '../publish/git'
-import type { Change, PublishStep, RepoStatus } from '../publish/git'
-import type { ContentProblem } from '../core/content'
+import { Git, NotPushedError, reviewKey } from '../publish/git'
+import type { Change, PublishStep, RepoStatus, ReviewState } from '../publish/git'
 import { editValue } from './actions'
-import { FixContentModal, openAtLine, pageProblems, renderProblems } from './content'
+import { FixContentModal, openAtLine } from './content'
+import { renderReport } from './publication-report'
+import type { Publication } from './publication-report'
+import { checkSite } from './site-check'
 import { messageOf } from './util'
 
 const STEPS: Record<PublishStep, string> = { commit: 'Committing…', sync: 'Checking the remote for new commits…', push: 'Pushing…' }
 const KINDS: Record<Change['kind'], string> = { new: 'New', changed: 'Changed', deleted: 'Deleted' }
 
-interface Loaded { git: Git; status: RepoStatus; pages: PublishPage[]; media: Change[]; other: Change[]; problems: Map<string, ContentProblem[]> }
+interface Loaded {
+  git: Git
+  snapshot: ReviewState
+  root: string
+  status: RepoStatus
+  pages: PublishPage[]
+  media: Change[]
+  other: Change[]
+  cli: HugoCli
+}
 
 /** Shows everything that would go online, then commits and pushes what is ticked. */
 export class PublishModal extends Modal {
@@ -21,14 +33,17 @@ export class PublishModal extends Modal {
   /** Null until the first load decides what is ticked. */
   private chosen: Set<string> | null = null
   private message: string | null = null
-  /** Set once Hugo has failed to build, so that a second press is a deliberate choice. */
-  private ignoreBuild = false
+  private checking?: AbortController
+  private readonly lifetime = new AbortController()
   private closed = false
   private summaryEl: HTMLElement | null = null
   private messageInput: HTMLInputElement | null = null
   private button: HTMLButtonElement | null = null
   private errorEl: HTMLElement | null = null
-  private warningEl: HTMLElement | null = null
+  private reportEl!: HTMLElement
+  private pending?: number
+  private reviewed?: Publication
+  private loading = 0
 
   /** The page this was opened from, as a site path. */
   private only: string | undefined
@@ -47,6 +62,8 @@ export class PublishModal extends Modal {
 
   onClose() {
     this.closed = true
+    this.cancelReview()
+    this.lifetime.abort()
     this.contentEl.empty()
   }
 
@@ -55,18 +72,35 @@ export class PublishModal extends Modal {
     this.contentEl.createDiv({ cls: 'hwb-empty', text, attr: { role: 'status' } })
   }
 
+  private cancelReview() {
+    window.clearTimeout(this.pending)
+    this.checking?.abort()
+    this.checking = undefined
+    this.reviewed = undefined
+  }
+
   private async load() {
+    const generation = ++this.loading
+    this.cancelReview()
+    this.setTitle('Publish')
     this.say('Looking for changes…')
     try {
       const { vault, workspace } = this.app
       for (const leaf of workspace.getLeavesOfType('markdown')) if (leaf.view instanceof MarkdownView) await leaf.view.save()
       const { store } = this.plugin
-      if (!store.paths) throw new Error(store.problem ?? 'Still looking for the site. Try again in a moment.')
-      const git = await Git.open(store.paths.siteRoot)
+      if (!store.paths || !store.cli) throw new Error(store.problem ?? 'Still looking for the site. Try again in a moment.')
+      const cli = store.cli
+      const root = store.paths.siteRoot
+      const git = await Git.open(root)
       const status = await git.status()
+      const snapshot = await git.reviewState(status)
       const pages: PublishPage[] = [], media: Change[] = [], other: Change[] = []
       const texts = new Map<string, string>()
-      const problems = new Map<string, ContentProblem[]>()
+      // The index may still be waiting for a debounced refresh after a draft edit.
+      if (status.changes.some((change) => change.kind !== 'deleted' && store.isContent(store.toVault(change.path) ?? ''))) {
+        await store.refreshList()
+      }
+      if (cli !== store.cli || root !== store.paths?.siteRoot) throw new Error('The site changed. Reopen Publish.')
       for (const change of status.changes) {
         // Git and this window use site paths; some of those files may not be in the vault.
         const inVault = store.toVault(change.path)
@@ -74,26 +108,27 @@ export class PublishModal extends Modal {
           const text = change.kind === 'deleted' ? '' : await vault.adapter.read(inVault)
           texts.set(change.path, text)
           const page = store.build(inVault, text)
-          if (change.kind !== 'deleted') problems.set(change.path, await pageProblems(this.plugin, page, text))
-          pages.push({ ...toPublishPage(change.kind, page, store.site), path: change.path })
-        } else (isMedia(change.path, store.siteContentDirs) ? media : other).push(change)
+          pages.push({ ...toPublishPage(change.kind, page, store.site, store.hasDraftStatus(inVault)), path: change.path })
+        } else (isMedia(change.path, store.siteContentDirs) && !/\.(md|markdown)$/i.test(change.path) ? media : other).push(change)
       }
-      if (this.closed) return
-      this.loaded = { git, status, pages, media, other, problems }
+      if (this.closed || generation !== this.loading) return
+      this.loaded = { git, snapshot, root, status, pages, media, other, cli }
+      for (const page of pages) if (!autoSelect(page)) this.chosen?.delete(page.path)
       this.chosen ??= this.firstChoice(texts)
       this.render()
     } catch (e) {
-      if (!this.closed) this.say(messageOf(e))
+      if (!this.closed && generation === this.loading) this.say(messageOf(e))
     }
   }
 
-  /** From a page: that page and the images it uses. Otherwise all but drafts and files that are not content. */
   private firstChoice(texts: Map<string, string>): Set<string> {
     const { pages, media } = this.loaded!
-    if (this.only === undefined) return new Set([...pages.filter((p) => !p.draft), ...media].map((c) => c.path))
-    const text = texts.get(this.only)
-    if (text === undefined) return new Set()
-    return new Set([this.only, ...media.filter((c) => c.kind !== 'deleted' && mentions(text, c.path)).map((c) => c.path)])
+    const ready = pages.filter((page) => autoSelect(page) && (!this.only || page.path === this.only))
+    // A draft's attachments can be private too.
+    const includeAllMedia = !this.only && ready.length === pages.length
+    const files = includeAllMedia ? media : media.filter((file) => file.kind !== 'deleted'
+      && ready.some((page) => mentions(texts.get(page.path) ?? '', file.path)))
+    return new Set([...ready, ...files].map((item) => item.path))
   }
 
   private render() {
@@ -124,16 +159,18 @@ export class PublishModal extends Modal {
       text.inputEl.setAttribute('aria-label', 'Commit message')
       text.onChange((value) => {
         this.message = value.trim() ? value : null
-        this.changed(false)
+        if (this.reviewed) this.reviewed.message = this.message?.trim() || this.messageInput!.placeholder
       })
     })
-    this.warningEl = contentEl.createDiv({ cls: 'hwb-notice', attr: { role: 'status' } })
+    this.reportEl = contentEl.createDiv({ cls: 'hwb-inline-report' })
     this.errorEl = contentEl.createEl('pre', { cls: 'hwb-publish-error', attr: { role: 'alert', tabindex: '0' } })
     this.errorEl.hide()
     const footer = contentEl.createDiv({ cls: 'modal-button-container' })
     this.summaryEl = footer.createSpan({ cls: 'hwb-publish-summary', attr: { 'aria-live': 'polite' } })
     this.button = footer.createEl('button', { cls: 'mod-cta', attr: { type: 'button' } })
-    this.button.addEventListener('click', () => void this.publish())
+    this.button.addEventListener('click', () => {
+      if (this.reviewed) void this.publish(this.reviewed, this.loaded!.cli)
+    })
     footer.createEl('button', { text: 'Cancel', attr: { type: 'button' } }).addEventListener('click', () => this.close())
     this.changed()
   }
@@ -175,32 +212,16 @@ export class PublishModal extends Modal {
       const text = main.createDiv({ cls: 'hwb-publish-name' })
       text.createDiv({ text: label ?? path })
       if (label !== undefined) text.createDiv({ cls: 'hwb-post-path', text: path })
-      if (draft) {
+      if (draft && state !== 'unknown') {
         row.createEl('button', { text: 'Mark as ready', attr: { type: 'button', 'aria-label': `Mark ${label} as ready: turns draft off` } })
           .addEventListener('click', () => void this.markReady(path))
         row.createSpan({ cls: 'hwb-badge', text: 'Draft' })
       }
       if (state === 'scheduled' || state === 'expired') row.createSpan({ cls: 'hwb-badge', text: state === 'scheduled' ? 'Scheduled' : 'Expired' })
       row.createSpan({ cls: `hwb-badge is-${kind}`, text: KINDS[kind] })
-      this.problemList(section, path)
+      if (kind !== 'deleted' && state === 'unknown') row.createSpan({ cls: 'hwb-badge', text: 'Unknown status' })
     }
     sync()
-  }
-
-  /** What readers would see broken in one page, folded in. */
-  private problemList(parent: HTMLElement, path: string) {
-    const problems = this.loaded!.problems.get(path) ?? []
-    if (!problems.length) return
-    const vaultPath = this.plugin.store.toVault(path) ?? path
-    const details = parent.createEl('details', { cls: 'hwb-publish-problems' })
-    details.createEl('summary', { text: problems.length === 1 ? '1 thing will look different on your site' : `${problems.length} things will look different on your site` })
-    renderProblems(details, problems, (line) => {
-      this.close()
-      void openAtLine(this.app, vaultPath, line)
-    })
-    if (!problems.some((p) => p.fix ?? p.needsFolder)) return
-    details.createEl('button', { text: 'Convert links and images…', attr: { type: 'button' } })
-      .addEventListener('click', () => new FixContentModal(this.plugin, vaultPath, (now, touched) => this.converted(path, now, touched)).open())
   }
 
   /** Keeps a page ticked when it got a new name, along with what was changed for it. */
@@ -224,7 +245,8 @@ export class PublishModal extends Modal {
     return { pages: ticked(pages), files: [...ticked(media), ...ticked(other)] }
   }
 
-  private changed(resetMessage = true) {
+  private changed() {
+    this.cancelReview()
     const { status } = this.loaded!
     const { pages, files } = this.tickedItems()
     const count = pages.length + files.length
@@ -232,21 +254,18 @@ export class PublishModal extends Modal {
     if (this.messageInput) {
       this.messageInput.placeholder = fallback
       this.messageInput.disabled = !count
-      if (resetMessage) this.messageInput.value = this.message ?? ''
+      this.messageInput.value = this.message ?? ''
     }
     this.summaryEl?.setText(summarize(pages, files.length) || (status.unpushed.length ? 'Only the earlier commits' : 'Nothing is ticked'))
-    const affected = pages.map((p) => this.loaded!.problems.get(p.path) ?? []).filter((list) => list.length)
-    const comments = affected.flat().filter((p) => p.level === 'error').length
-    this.warningEl?.toggle(affected.length > 0)
-    this.warningEl?.toggleClass('is-error', comments > 0)
-    this.warningEl?.setText([
-      comments ? `Readers will see ${comments === 1 ? '1 Obsidian comment' : `${comments} Obsidian comments`}.` : '',
-      affected.length ? `${affected.length === 1 ? '1 ticked page' : `${affected.length} ticked pages`} will look different on your site. Open the lists above to see how.` : '',
-    ].filter(Boolean).join(' '))
-    if (this.button) {
-      this.button.disabled = this.plugin.publishing || (!count && !status.unpushed.length)
-      this.button.setText(this.ignoreBuild ? 'Publish anyway' : `Publish to ${status.upstream}`)
-    }
+    this.reportEl.empty()
+    this.errorEl?.hide()
+    const empty = !count && !status.unpushed.length
+    this.button!.disabled = true
+    this.button!.toggleClass('mod-warning', false)
+    this.button!.toggleClass('mod-cta', true)
+    this.button!.setText(empty ? 'Publish' : 'Checking…')
+    if (empty) return
+    this.pending = window.setTimeout(() => void this.review(), 250)
   }
 
   private fail(text: string) {
@@ -254,36 +273,82 @@ export class PublishModal extends Modal {
       new Notice(text, 10000)
       return
     }
-    this.errorEl?.setText(text)
-    this.errorEl?.show()
+    if (!this.errorEl || !this.contentEl.contains(this.errorEl)) {
+      this.errorEl = this.contentEl.createEl('pre', { cls: 'hwb-publish-error', attr: { role: 'alert', tabindex: '0' } })
+    }
+    this.errorEl.setText(text)
+    this.errorEl.show()
   }
 
-  private async publish() {
-    const { plugin } = this
-    const { git, status } = this.loaded!
-    if (plugin.publishing) return
+  /** Build and inspect without touching the Git index or contacting the remote. */
+  private async review() {
+    if (this.checking || this.plugin.publishing || this.closed) return
+    const { git, snapshot, status, root, cli } = this.loaded!
+    const { store } = this.plugin
     const { pages, files } = this.tickedItems()
     const paths = [...pages, ...files].map((c) => c.path)
-    const message = this.message?.trim() || defaultMessage(pages, files.length)
+    if (!paths.length && !status.unpushed.length) return
+    const plan: Publication = {
+      pages, files, paths, state: reviewKey(snapshot, paths),
+      message: this.message?.trim() || defaultMessage(pages, files.length),
+    }
+    const selected = new Set(pages.filter((page) => page.kind !== 'deleted').map((page) => {
+      return store.toVault(page.path) ?? page.path
+    }))
+    const checking = this.checking = new AbortController()
+    const progress = this.reportEl.createDiv({ cls: 'hwb-hint', attr: { role: 'status' } })
+    try {
+      if (!store.ready) throw new Error('Wait for the site index to finish, then try again.')
+      if (cli !== store.cli || store.paths?.siteRoot !== root) throw new Error('The site connection changed.')
+      const report = await checkSite(this.plugin, checking.signal, (text) => progress.setText(text), selected)
+      checking.signal.throwIfAborted()
+      const current = await git.reviewState(await git.status())
+      checking.signal.throwIfAborted()
+      if (!report.built || cli !== store.cli || reviewKey(current, paths) !== plan.state) {
+        throw new Error('Files or Git history changed. Refresh the selection.')
+      }
+      this.reportEl.empty()
+      const failed = renderReport(this.reportEl, status, plan, report, selected, (item) => {
+        if (!item.path) return
+        this.close()
+        void openAtLine(this.app, item.path, item.line ?? 1, item.column)
+      }, (path) => {
+        const original = store.toSite(path) ?? path
+        new FixContentModal(this.plugin, path, (now, touched) => this.converted(original, now, touched)).open()
+      })
+      plan.message = this.message?.trim() || defaultMessage(pages, files.length)
+      this.reviewed = plan
+      this.button!.toggleClass('mod-warning', failed)
+      this.button!.toggleClass('mod-cta', !failed)
+      this.button!.setText(failed ? 'Publish anyway' : `Publish to ${status.upstream}`)
+      this.button!.disabled = false
+    } catch (e) {
+      if (checking.signal.aborted || this.closed) return
+      this.fail(messageOf(e))
+      this.reportEl.empty()
+      this.reportEl.createEl('button', { text: 'Refresh selection', attr: { type: 'button' } }).onclick = () => void this.load()
+      this.button!.setText('Publish')
+    } finally {
+      if (this.checking === checking) this.checking = undefined
+    }
+  }
+
+  private async publish(plan: Publication, cli: HugoCli) {
+    const { plugin } = this
+    const { git, status, root } = this.loaded!
+    if (plugin.publishing || this.closed) return
+    const { pages, paths, message, state } = plan
     const progress = (text: string) => this.button?.setText(text)
     plugin.publishing = true
     this.contentEl.toggleClass('is-busy', true)
     this.contentEl.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button').forEach((el) => { el.disabled = true })
     this.errorEl?.hide()
     try {
-      if (!this.ignoreBuild && plugin.store.cli) {
-        progress('Building the site…')
-        try { await plugin.store.cli.check() } catch (e) {
-          this.ignoreBuild = true
-          plugin.publishing = false
-          if (!this.closed) this.render()
-          this.fail(`Nothing was published, because Hugo could not build the site.\n\n${messageOf(e)}`)
-          return
-        }
-        // Closing the window during the build is a change of mind.
-        if (this.closed) return
-      }
-      await git.publish(paths, message, (step) => progress(STEPS[step]))
+      progress('Verifying changes…')
+      for (const leaf of this.app.workspace.getLeavesOfType('markdown')) if (leaf.view instanceof MarkdownView) await leaf.view.save()
+      if (this.closed) return
+      if (plugin.store.cli !== cli || plugin.store.paths?.siteRoot !== root) throw new Error('The site connection changed. Review the files again.')
+      await git.publish(paths, message, (step) => progress(STEPS[step]), { state, signal: this.lifetime.signal })
       if (this.closed) new Notice(`Pushed to ${status.upstream}.`)
       else this.renderDone(pages)
     } catch (e) {
@@ -301,6 +366,7 @@ export class PublishModal extends Modal {
   private renderDone(pages: PublishPage[]) {
     const { contentEl } = this
     const { status } = this.loaded!
+    this.setTitle('Publish')
     contentEl.empty()
     contentEl.createEl('p', { text: `Pushed to ${status.upstream}. ${status.buildsUrl ? 'Your site changes once GitHub has finished building it, if it builds from this branch.' : 'Your site changes once your host has built it.'}`, attr: { role: 'status' } })
     const links = pages.flatMap((p) => {

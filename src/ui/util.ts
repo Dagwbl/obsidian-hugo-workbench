@@ -72,7 +72,7 @@ export function readableUrl(url: string): string {
 }
 
 // Obsidian's types export moment in a form that cannot be called.
-const dateOf = moment as unknown as (date?: string) => Moment
+export const dateOf = moment as unknown as (date?: string | number) => Moment
 
 export const formatDay = (date: string | undefined, pattern: string) => dateOf(date).format(pattern)
 

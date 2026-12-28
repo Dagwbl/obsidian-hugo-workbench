@@ -27,9 +27,9 @@ async function openOrCreate(plugin: HugoWorkbenchPlugin, type: PostType): Promis
   const { site } = store
   const language = site.languages.some((l) => l.key === type.language) ? type.language : site.defaultLanguage
   const path = newPostPath(site, language, folder, name)
-  const { translationKey } = buildPage(path, '', site)
-  const bundleKey = `${translationKey}/index`
-  const existing = store.all.filter((p) => p.translationKey === translationKey || p.translationKey === bundleKey)
+  const { pathKey } = buildPage(path, '', site)
+  const bundleKey = `${pathKey}/index`
+  const existing = store.all.filter((p) => p.pathKey === pathKey || p.pathKey === bundleKey)
   const found = existing.find((p) => p.language === language) ?? existing[0]
   if (found) return found.path
   // A second click must not start Hugo again.

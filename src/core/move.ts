@@ -21,8 +21,8 @@ export function planMove(versions: PageEntry[], folder: string, site: HugoSite):
 
 /** What to rename to give a page a folder of its own: a.fr.md becomes a/index.fr.md. */
 export function planBundle(versions: PageEntry[]): Rename[] {
-  return versions.filter((p) => p.bundle === null).map(({ path, translationKey }) => {
-    const name = nameOf(translationKey)
+  return versions.filter((p) => p.bundle === null).map(({ path, pathKey }) => {
+    const name = nameOf(pathKey)
     const folder = parentOf(path)
     return { from: path, to: `${folder ? `${folder}/` : ''}${name}/index${nameOf(path).slice(name.length)}` }
   })
@@ -43,12 +43,14 @@ export function renamed(path: string, renames: Rename[]): string {
 }
 
 /** Names a page by its place, whatever its language and whether or not it has a folder of its own. */
-const placeOf = (page: PageEntry, folder: string) => [folder, nameOf(page.bundle ?? page.translationKey)].filter(Boolean).join('/')
+const placeOf = (page: PageEntry, folder: string) => [folder, nameOf(page.bundle ?? page.pathKey)].filter(Boolean).join('/')
 
 /** Why the page cannot go to `folder`, or null. `all` is every page of the site. */
 export function moveProblem(versions: PageEntry[], folder: string, all: PageEntry[]): string | null {
   const own = new Set(versions.map((p) => p.path))
   const others = all.filter((p) => !own.has(p.path) && p.kind === 'page')
+  const shared = others.find((p) => p.bundle && versions.some((v) => v.bundle === p.bundle))
+  if (shared) return `${shared.path} shares this bundle but belongs to another translation group. Check its translation key first.`
   const post = [...others, ...versions].find((p) => p.bundle !== null && `${folder}/`.startsWith(`${placeOf(p, p.folder)}/`))
   if (post) return `${folder} belongs to the post "${post.title}", so it cannot hold other posts.`
   const places = new Set(versions.map((p) => placeOf(p, folder)))

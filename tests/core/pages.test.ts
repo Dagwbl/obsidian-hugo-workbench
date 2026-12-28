@@ -1,3 +1,5 @@
+import { withoutTranslations } from '../../src/core/activity'
+import { translationSkeleton } from '../../src/core/frontmatter'
 import { describe, expect, it } from 'vitest'
 import { buildPage, expectsTranslation, filterPages, MAIN_SECTIONS, pageState, translationPath, taxonomiesOf, translationStatus } from '../../src/core/pages'
 import type { HugoSite, PageEntry, PageFilter } from '../../src/types'
@@ -15,7 +17,7 @@ describe('buildPage', () => {
     expect(buildPage(row.path, '---\ntitle: T\ndate: 2025-01-02\ndraft: true\ntags: [a, 2, null]\n---\n', site, row)).toEqual({
       path: row.path, title: 'T', date: '2025-01-02', draft: true, publishAt: Date.UTC(2025, 0, 2), expireAt: null, terms: { tags: ['a', '2'] }, folder: 'posts/note', language: 'zh',
       kind: 'page', bundle: null, description: '', weight: 0,
-      translationKey: 'posts/note/a', permalink: row.permalink,
+      pathKey: 'posts/note/a', translationKey: '', permalink: row.permalink,
     })
   })
 
@@ -29,8 +31,8 @@ describe('buildPage', () => {
     ['content/_index.zh.md', site, 'zh', '_index'], ['content/zh.md', site, 'en', 'zh'],
     ['content/zh/p/a.md', dirs, 'zh', 'p/a'], ['content/en/p/a.md', dirs, 'en', 'p/a'], ['content/en/p/a.zh.md', dirs, 'zh', 'p/a'],
     ['content/zh/a.md', nested, 'zh', 'a'], ['content/zhx/a.md', nested, 'en', 'zhx/a'],
-  ])('%s: language and key', (path, s, language, translationKey) => {
-    expect(page(path, '', s)).toMatchObject({ language, translationKey })
+  ])('%s: language and key', (path, s, language, pathKey) => {
+    expect(page(path, '', s)).toMatchObject({ language, pathKey })
   })
 
   it.each([
@@ -70,7 +72,7 @@ describe('translations', () => {
   ])('%s to %s', (path, language, s, expected) => {
     const from = page(path, '', s)
     expect(translationPath(from, language, s)).toBe(expected)
-    expect(page(expected, '', s)).toMatchObject({ language, translationKey: from.translationKey })
+    expect(page(expected, '', s)).toMatchObject({ language, pathKey: from.pathKey })
   })
 
   it('rejects an unknown language', () => expect(() => translationPath(page('content/a.md'), 'fr', site)).toThrow())
@@ -167,5 +169,37 @@ describe('pageState', () => {
     const all = [page('content/a.md', 'date: 2025-01-01'), page('content/b.md', 'date: 2027-01-01'), page('content/c.md', 'expiryDate: 2025-01-01'), page('content/d.md', 'draft: true')]
     const by = (draft: PageFilter['draft']) => filterPages(all, { ...none, draft }, site, undefined, now).map((p) => p.path)
     expect([by('published'), by('scheduled'), by('expired'), by('draft')]).toEqual([['content/a.md'], ['content/b.md'], ['content/c.md'], ['content/d.md']])
+  })
+})
+
+describe('explicit translation keys', () => {
+  it('matches localized names in different folders and formats, including drafts', () => {
+    const en = page('content/en/travel/trip.md', 'TranslationKey: Journey', dirs)
+    const zh = buildPage('content/zh/notes/旅行/index.md', '+++\ntranslationKey = "Journey"\ndraft = true\n+++\n', dirs)
+    const other = buildPage('content/zh/travel/trip.md', '{"translationKey":"journey"}\n', dirs)
+    const pages = [en, zh, other]
+    expect(translationStatus(en, pages, dirs)).toEqual({ existing: { en: en.path, zh: zh.path }, missing: [], conflicts: [] })
+    expect(filterPages(pages, { ...none, missingLanguage: 'en' }, dirs)).toEqual([other])
+    expect(filterPages(pages, { ...none, text: 'JOURNEY' }, dirs)).toHaveLength(3)
+    expect(withoutTranslations(pages)).toEqual([en, other])
+  })
+
+  it('keeps path matching, explicit groups and collection pages separate', () => {
+    const a = page('content/p/a.md', 'translationKey: ""')
+    const b = page('content/p/a.zh.md', 'translationKey: p/a')
+    const c = page('content/p/_index.md', 'translationKey: p/a')
+    const d = page('content/other.zh.md', 'translationKey: p/a')
+    const all = [a, b, c, d]
+    expect(translationStatus(a, all, site).missing).toEqual(['zh'])
+    expect(translationStatus(b, all, site)).toMatchObject({ missing: ['en'], conflicts: [d.path, b.path] })
+    expect(withoutTranslations(all)).toEqual([a, b, c])
+  })
+
+  it('copies an opaque key into the draft without using it in a filename', () => {
+    const source = '---\ntranslationKey: ../../private/key\n---\nBody'
+    const en = buildPage('content/posts/a.md', source, site)
+    const path = translationPath(en, 'zh', site)
+    expect(path).toBe('content/posts/a.zh.md')
+    expect(buildPage(path, translationSkeleton(source), site)).toMatchObject({ draft: true, translationKey: '../../private/key' })
   })
 })

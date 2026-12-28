@@ -14,12 +14,23 @@ If there are several sites, or yours is somewhere else, set **Site folder** at t
 
 ## Home page and post types
 
-The home page lists your posts, starting with those from your `mainSections`. Click the name of the collection above the list to pick another one.
+The home page lists your posts, starting with those from your `mainSections`. Choose **New post** or a writing shortcut at the top. Shortcuts move to their own line when space is tight. Click the collection name above the list to pick another one.
 
-- **The calendar** at the top of the left column marks the days with posts, also those still to come. It covers every folder. A post and its translations count as one. Click a day to list its posts, and again to see all of them.
-- **Categories, series and tags** on the left are those of the posts in the collection. Click one to see only its posts. Tags add up: with several, the list has the posts with all of them. Another category or series takes the place of the first. What would leave nothing is faded. The button before the search field hides the column; then you find them under **Filters**. In a narrow window or on a phone they are there too, and the activity is above the list, with up to half a year.
-- **Details**: click a post anywhere but on its title, which opens it. Its checks, draft switch, slug, address and translations appear beside the list, or below it when there is less room. Under them you can read its description and how its text starts, without opening it. Shortcodes appear as you typed them. With the keyboard, Space on a title opens the details, Up and Down go to the next post, and Escape closes them.
-- **Translations**: point at a post to create the ones it lacks, such as **+ fr**. On a phone, they are in its details.
+The top toolbar has a left toggle for the calendar and taxonomies and a right toggle for writing shortcuts, site totals and post details. In narrow panes the right panel opens below the list.
+
+**Continue** opens the most recently modified draft in editing mode. **Recent** links to up to three other posts across the site. These shortcuts stay in place when you filter the list. Each section hides when empty. Click its heading to fold it. Home remembers that choice on this device.
+
+Both sections use the local file modification time, so a sync or Git checkout can change the order. Hover over a relative time to see the exact date and time.
+
+**Site overview** counts post files across the site by status and language. The summary counts each post once. The table counts each translation separately. Filtering the list leaves these totals unchanged.
+
+Each row shows the title, status and languages above the date and folder path relative to the Hugo content folder. Hover over the path to see the filename. Click the title to write, the folder to filter the list, or the rest of the row to inspect the post. Remove a date, language or taxonomy filter with its × button. **Clear filters** resets the whole list.
+
+- **The calendar** shows one dot per post, switching to a number for four or more posts on the same day. It covers every folder. A post and its translations count as one. Click a day to list its posts, and again to see all of them. In a narrow pane, use the top-left toggle to open the full calendar and taxonomy lists below the search bar.
+- **Categories, series and tags** on the left are those of the posts in the collection. Long category and series lists scroll independently. Click a term to see only its posts. Tags add up: with several, the list has the posts with all of them. Another category or series takes the place of the first. What would leave nothing is faded. The top-left toggle hides the column; then you find them under **Filters**. In a narrow window or on a phone they are there too, and you can expand **Activity** above the list to see up to half a year.
+- **Details** lets you edit the title, draft status, publication time and slug beside the list, or below it when there is less room. You can see the collection, translations and address here too. Expand **Checks** when you want to review findings. Under them you can read its description and how its text starts, without opening it. Shortcodes appear as you typed them. With the keyboard, Space on a title opens the details, Up and Down go to the next post, and Escape closes them.
+- **Categories, series and tags** can be edited in Home details and the post sidebar. Click the pencil beside a taxonomy, pick an existing term or type a new one and press Enter. Use × to remove a term from this post. Choose **Save** to apply the list or Escape to cancel. Names can include spaces and commas. Lists with comments inside them should be edited in the note.
+- **Translations** are available in post details. A language button opens that version directly. **+ fr** opens the draft form with French selected.
 
 The left column shows the taxonomies your site has. Hugo starts with categories and tags. For series, add it in your site's settings and name the other two as well, since your list replaces Hugo's:
 
@@ -43,6 +54,21 @@ Each type also gets commands, so you can give it a hotkey.
 
 **Give post a folder for its files** turns `trip.md` into `trip/index.md`, with its translations. Images you put in that folder belong to the post.
 
+## Translations
+
+By default, Workbench pairs files by their paths inside each language’s content folder, accounting for suffixes like `trip.fr.md`. To use different names or folders, give every version the same top-level `translationKey`. For example, add `translationKey: summer-trip` in YAML or `translationKey = "summer-trip"` in TOML to both `content/travel/trip.md` and `content/notes/voyage.fr.md`.
+
+Keys match exactly, including capitalization and spaces. Search for a key on the home page or check it in post details. The calendar counts the group once.
+
+Choose **Translate post** in post details or run **Hugo Workbench: Translate post** while editing. Pick a language to see the destination before opening or creating a file.
+
+- **Existing** opens the matching translation wherever it lives. With **Edit side by side** on, both versions are editable and the translation gets focus. Workbench reuses the pair when it is already open. Turn this off to open just the translation. Phones always use a single view.
+- **New draft** starts with a blank body. Choose **Copy source text** to translate paragraph by paragraph. Enter a translated title or leave the source title in place. Workbench follows your site's language folders and filename suffixes. For a standalone post with a `translationKey`, you can enter a different filename without the language suffix or `.md`.
+
+**Create draft** copies the front matter, including any `translationKey`, and sets `draft` to `true`. Workbench does not translate text automatically or copy image files. Review the slug, URL, aliases, links and image paths before publishing.
+
+Use one file per language for each key. **Problems** and the publication report flag duplicate languages and warn when only some files with matching paths have a key. Workbench groups unkeyed posts separately to keep navigation consistent in both directions. Moving a post brings its translations to the chosen collection and preserves their filenames.
+
 ## Collections
 
 Hugo gives two filenames a special meaning, and so does the plugin:
@@ -65,6 +91,18 @@ In Obsidian's file explorer, **right-click a folder** of your site for **New pos
 
 **Moving a post** takes its translations and its files along. The old address is added to the post's `aliases`, which is how Hugo makes redirects. This uses the addresses Hugo reports before and after the move, so it works with any `permalinks` setting. If another page points to the old file with a `ref` shortcode and the site stops building, you are told at once. Dragging or renaming a file or folder in Obsidian's file explorer does not add a redirect.
 
+## Images and files
+
+Place the cursor in the body of a post in editing mode. Choose **Insert image or file…** above the shortcodes in the writing sidebar, or run **Hugo Workbench: Insert image or file**. Search by filename or folder, or choose a file from your device. Images have thumbnails. Select text in the post first to use it as the initial alt text or link label.
+
+- **This post** lists images and supported attachments in the post’s page bundle, including subfolders. Insert one to reuse it with a relative Markdown path.
+- **Site images and files** lists files in the site's standard `static` folder inside the vault. Their links include the site's base path.
+- **Elsewhere in the vault** and device imports copy the file beside the bundle’s `index.md`. If the name is taken, the copy gets a number. The original stays in place.
+
+For standalone posts, new copies go to `static/images` if that folder is within the vault. **Published static files can be public even if the post is a draft.** For a local page resource instead, run **Give post a folder for its files** first. Custom mount destinations are outside this picker’s scope.
+
+Check the destination and Markdown before choosing **Insert** or **Copy and insert**. Undoing the Markdown insertion leaves any copied file available for reuse.
+
 ## Shortcodes
 
 Type `{{<` in a post to see the shortcodes of your site, its theme and modules, and Hugo itself. Keep typing to find one, and press Enter. `{{%` works too, and is kept: use it when Hugo has to read the text inside as Markdown and the shortcode does not do that itself. A space inside a shortcode offers the parameters that it does not have yet.
@@ -75,6 +113,21 @@ The right sidebar has the same shortcodes, below the details of the post. Point 
 - The first three parameters are filled in. Delete those that you do not need: some templates do not expect an empty one.
 - On a phone, modules that are not in the `themes` folder of your vault are left out.
 - Hugo's deprecated shortcodes, such as `gist` and `twitter`, are not offered.
+
+## Property actions
+
+Open the menu of one property in a Hugo note and choose the action marked **Hugo**. You can also use a column header or property options in Bases. The picker searches the whole Hugo site in your vault, including posts outside the current Base. Choose a post and check the path before saving.
+
+| Property | Action |
+|---|---|
+| `draft` | Mark the post as a draft or clear its draft status. This does not push changes. |
+| `date`, `publishDate`, `expiryDate` | Set the date and time in your device’s time zone. Workbench saves the time with its UTC offset. A publication date leaves the draft switch alone. Your host still needs to build the site. |
+| `slug` | Edit the slug or suggest one from the title. When the address ends with the current slug, you can see an estimate of the new address. No redirect is added. |
+| `aliases` | On desktop, run an in-memory Hugo build and see duplicate output paths reported for the whole site. Hugo can miss some collisions, including redirects that overlap a page. |
+| `translationKey` | Find other notes with the same key. In Bases, search across keys. |
+| Categories, tags and other configured taxonomies | Search by term, post title or path and open a matching post. |
+
+Obsidian Properties exposes YAML fields. For TOML, use the usual Workbench controls. These menus work on existing fields and never edit an entire column. If a field changes while the dialog is open, reopen it before saving.
 
 ## Folder notes
 
@@ -150,11 +203,32 @@ Obsidian has syntax that Hugo does not know. Hugo builds such a post without an 
 | `%% comment %%` | **Readers can see it** | No. Delete it or move it to another note |
 | `==highlight==` | Plain text, unless `markup.goldmark.extensions.extras.mark` is on | No |
 | `> [!note]` | A plain quote, unless your theme has a template for it | No |
-| `[text](note.md)`, `![](image.png)` | A broken link or image, if Hugo cannot find the file | Yes, if Obsidian can find it |
+| `[text](note.md)`, `![](image.png)` | A broken destination if Hugo cannot find the file | When a replacement is known |
+| `[text][ref]`, `![photo][ref]` | A broken destination in a shared Markdown reference | Review the definition by hand |
+| `<a href="…">`, `<img src="…">` | Raw HTML bypasses Markdown render hooks | Review the attribute by hand |
+| `[text](#heading)`, `[text](post.md#heading)` | A missing section in this page or another | Review the suggested heading ID |
 
 **Convert links and images for Hugo** shows every change before it is made. It is a command, and a button in both places. A post without a folder of its own has to get one before images can go with it; the window offers that. Links stay normal Markdown links if your Hugo understands them. Otherwise they become `relref` shortcodes, which work on your site but cannot be clicked in Obsidian.
 
+The checker reads local Markdown references, including collapsed and shortcut forms with a definition. It checks headings against the note text, including repeated headings, explicit IDs and HTML anchors. Known page addresses and file links such as PDFs are checked too. An Obsidian block reference stays untouched because dropping the block ID would change the destination.
+
+On desktop the checker uses Hugo’s mounts, including theme and module files in `static` and `assets`. A static image at `static/images/photo.png` on a site under `/blog/` typically needs the address `/blog/images/photo.png`. Inline fixes keep query strings, fragments and titles. If a query cannot safely be carried into a shortcode, use a manual edit.
+
 Code, math and shortcodes are skipped. The plugin looks for templates in your site and in `themes`; if your theme comes from somewhere else, callouts and links to notes are assumed to work. If you do not want to hear about something, click the bell next to its warning in the post details. To hear about it again, reset it at the end of the settings page.
+
+## Problems
+
+On Hugo home, choose **More options → Check site for problems** or run **Hugo Workbench: Check site for problems**. Results open in a separate tab. After editing a post, choose **Check again** to refresh the list. **Cancel** stops a running check.
+
+- **Hugo** runs a publication build in memory on your computer. It reports build errors and warnings, including duplicate output paths and missing theme translations. It uses your site's templates and render hooks. It never pushes changes.
+- **Content** checks the Markdown of indexed pages, including drafts. Checks you turned off stay off. **Review link and image fixes** shows proposed changes for one file before you apply them.
+- **Properties** checks front matter, required fields and title and description lengths.
+- **Translations** flags conflicts and missing languages in the folders you expect to translate.
+- **Workbench** reports files it could not read and connection problems. On mobile only the vault checks run.
+
+Choose **Errors** or **Warnings** to narrow the list, select a source, or search by file or message. Click a finding for a Markdown file in your vault to open it. When Hugo reports a line and column, Workbench jumps there. Other messages, including template errors outside the vault, appear under **Site build**.
+
+A successful build can still have warnings or problems found by Workbench. The panel reads positions from Hugo messages such as those produced by a link or image render hook using `.Position`. It does not install hooks, change themes or check external websites.
 
 ## Scheduled and expired posts
 
@@ -164,7 +238,15 @@ A post with a `date` or `publishDate` in the future is **scheduled**, and one pa
 
 ![The publish window, with changed pages, images and other files](images/publish.png)
 
-Only what you tick is committed. Drafts, and files that are not content, start unticked. **A pushed draft is not on your site, but anyone who can see the repository can read it.**
+Only ticked changes go into the new commit. Earlier unpushed commits travel with it. Workbench refreshes Hugo’s page list before choosing files. Drafts, including inherited drafts, and pages with an unknown status start unticked. **Anyone with repository access can read a pushed draft.** Hugo normally omits drafts unless the build includes them.
+
+Check the selection and edit the commit message in the same window. The summary distinguishes new pages from updates. Changing the selection automatically refreshes the report. Editing the message alone keeps the current report.
+
+- Expand **Build passed** or **Build failed** for details. Workbench checks the selected notes. For a vault-wide scan, open [Problems](#problems). Clicking a linked finding closes the window and opens the note.
+- Hugo builds the whole local site in memory, including unticked changes. Check the excluded files, especially images and configuration. Your host may build a different result.
+- If files or Git history change during review, refresh the selection and check it again.
+
+The checks do not stage, commit or push files. Only **Publish to…** starts publishing. If the build failed or a selected page has unknown status, the button reads **Publish anyway**.
 
 If the remote changed the same lines as you, the merge is undone and your commit stays on your computer. Merge with Git, then publish again. The plugin never force-pushes.
 
@@ -172,7 +254,9 @@ If the remote changed the same lines as you, the merge is undone and your commit
 
 ![The settings page: the state of your site, folder notes, and your post types](images/settings.png)
 
-The top of the page shows whether your site and Hugo were found. If they were not, it says what to do, and fields for **Site folder** and **Hugo path** appear. To choose another site or Hugo when all is well, click the icon next to it. With Obsidian 1.8.7 or later, each computer keeps its own Hugo path, even if you sync your settings.
+Hugo Workbench 0.7.0 requires Obsidian 1.16.0 or later. Desktop features that use Hugo require Hugo 0.160.0 or later.
+
+The top of the page shows whether your site and Hugo were found. If they were not, it says what to do, and fields for **Site folder** and **Hugo path** appear. To choose another site or Hugo when all is well, click the icon next to it. Each computer keeps its own Hugo path, even if you sync your settings.
 
 | Setting | Default | Notes |
 |---|---|---|
@@ -202,8 +286,8 @@ These work without being set, so they have no field. You can change them in the 
 - Comments inside an `aliases` list are lost when a redirect is added to it.
 - A post is in one collection, the folder it is in.
 - Only `.md` files are listed.
-- Images that come with a theme are reported as missing. Links written as `[text][1]` or in HTML are not checked.
-- Translations are matched by filename (`post.fr.md`) or language folder. Hugo's `translationKey` field is not read.
+- Link checks use local files and known page addresses. They do not fetch websites or verify every generated URL, dynamic HTML attribute, theme transformation or mount filter. Custom heading render hooks and nonstandard heading IDs can disable heading checks. On mobile only synced settings and visible vault files are available.
+- Workbench reads `translationKey` directly from each file. It cannot infer keys inherited through a Hugo cascade.
 - Preview does not properly support sites with a separate domain for each language.
 - If Obsidian crashes or is force-quit during a preview, the Hugo server keeps running until you stop it.
 - Windows and Linux are new and less tested than macOS. Please [report problems](https://github.com/Dagwbl/obsidian-hugo-workbench/issues).

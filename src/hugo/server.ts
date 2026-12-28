@@ -1,6 +1,6 @@
 import { node } from '../node'
 import type { ServerStatus } from '../types'
-import { finalError, hugoErrors, toolEnv } from './cli'
+import { hugoErrors, toolEnv } from './cli'
 
 type ChildProcess = import('node:child_process').ChildProcess
 
@@ -167,7 +167,6 @@ interface Change { url?: string; error: string | null }
 /** Turns the server's output into its URL and the errors of the latest rebuild. */
 class RebuildLog {
   private partialLine = ''
-  private tail = ''
   private errors: { at: number; text: string }[] = []
   private rebuildStarted = 0
   private urlSeen = false
@@ -179,7 +178,6 @@ class RebuildLog {
     const lines = (this.partialLine + text).split(/\r?\n/)
     this.partialLine = lines.pop() ?? ''
     for (const line of lines) this.line(line)
-    this.tail = (this.tail + text).slice(-20_000)
   }
 
   stderr(text: string): void {
@@ -189,7 +187,7 @@ class RebuildLog {
 
   /** Why the process ended: its errors, or else whatever it wrote to stderr. */
   failure(): string {
-    return this.message() ?? (this.errors.map((entry) => entry.text).join('').trim() || finalError(this.tail))
+    return this.message() ?? this.errors.map((entry) => entry.text).join('').trim()
   }
 
   dispose(): void {

@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest'
+import { buildPage } from '../../src/core/pages'
+import { autoSelect, toPublishPage } from '../../src/core/publish'
 import { findHugo, HugoCli, previewUrl } from '../../src/hugo/cli'
 import { HugoServer } from '../../src/hugo/server'
 import { isAlive, tempDir, until, write } from './helpers'
@@ -33,10 +35,8 @@ describe('HugoCli', () => {
     const cli = new HugoCli(binary, await tempDir(SITE))
     expect(await cli.version()).toMatch(/^hugo v\d/)
     const site = await cli.site()
-    // Hugo before 0.156 or so does not report language names.
-    if (site.languages[0]!.label === 'en') site.languages.forEach((l) => { l.label = l.key === 'en' ? 'English' : 'Chinese' })
     expect(site).toEqual({
-      renders: { links: true, callouts: false, highlights: false },
+      renders: { links: true, images: true, callouts: false, highlights: false },
       baseUrl: 'https://example.org/blog',
       contentDir: 'content',
       defaultLanguage: 'en',
@@ -56,6 +56,19 @@ describe('HugoCli', () => {
   it('rejects with the reason when the config is broken', async () => {
     const cli = new HugoCli(binary, await tempDir({ 'hugo.yaml': 'a: [' }))
     await expect(cli.site()).rejects.toThrow(/^failed to load config/)
+  })
+
+  it('reports duplicate alias targets from an in-memory publication build', async () => {
+    const root = await tempDir({
+      'hugo.toml': 'baseURL = "https://example.org/"',
+      'layouts/single.html': '{{ .Content }}',
+      'content/first.md': '---\naliases: [/shared/]\n---\nFirst',
+      'content/second.md': '---\naliases: [/shared/]\n---\nSecond',
+    })
+    const cli = new HugoCli(binary, root)
+    expect((await cli.duplicatePaths()).join(' ')).toMatch(/shared[\\/]index.html/)
+    await write(join(root, 'content/second.md'), page('Second'))
+    expect(await cli.duplicatePaths()).toEqual([])
   })
 
   it('creates content from the archetype, in any content folder', async () => {
@@ -153,4 +166,22 @@ it('test-builds without writing anything, and reports what would break the publi
   await expect(readFile(join(root, 'public/index.html'))).rejects.toThrow(/ENOENT/)
   await write(join(root, 'content/posts/bad.md'), 'text {{< nosuch >}}')
   await expect(cli.check()).rejects.toThrow(/nosuch/)
+})
+
+it('respects inherited drafts and explicit overrides in publication selection', async () => {
+  const files = {
+    'hugo.toml': 'title = "Journal"',
+    'content/posts/_index.md': '---\ncascade:\n  draft: true\n---\n',
+    'content/posts/private.md': page('Private'),
+    'content/posts/public.md': '---\ndraft: false\n---\n',
+  }
+  const cli = new HugoCli(binary, await tempDir(files))
+  const site = await cli.site()
+  const rows = await cli.list()
+  for (const path of ['content/posts/private.md', 'content/posts/public.md'] as const) {
+    const row = rows.find((r) => r.path === path)
+    const post = buildPage(path, files[path], site, row)
+    expect(row?.draft).toBe(path.includes('private'))
+    expect(autoSelect(toPublishPage('new', post, site, true))).toBe(path.includes('public'))
+  }
 })

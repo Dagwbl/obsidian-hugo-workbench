@@ -1,3 +1,4 @@
+import { calendarMark } from '../core/home-layout'
 import { moment } from 'obsidian'
 import { activityWeeks, monthWeeks, shiftMonth } from '../core/activity'
 import type { ActivityDay } from '../core/activity'
@@ -96,6 +97,7 @@ export class ActivityChart {
         const cell = this.drawDay(this.chart, day)
         if (!day) continue
         cell.setText(String(Number(day.date.slice(8))))
+        if (day.count) cell.createSpan({ cls: 'hwb-day-count', text: calendarMark(day.count), attr: { 'aria-hidden': 'true' } })
         cell.toggleClass('is-today', day.date === today)
       }
       return

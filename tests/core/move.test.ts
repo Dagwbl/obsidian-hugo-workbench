@@ -82,3 +82,13 @@ it('gives a page and its translations one folder, unless other pages are in it',
   expect(bundleProblem(versions, [...versions, page('content/p/a.b/x.md')])).toMatch(/already holds/)
   expect(bundleProblem([page('content/p/t/index.md')], [])).toMatch(/already has/)
 })
+
+it('bundles and moves localized versions using each filename and guards shared folders', () => {
+  const keyed = (path: string) => buildPage(path, '---\ntranslationKey: ../wrong\n---\n', site)
+  const versions = [keyed('content/p/a.md'), keyed('content/q/b.zh.md')]
+  expect(planBundle(versions).map((r) => r.to)).toEqual(['content/p/a/index.md', 'content/q/b/index.zh.md'])
+  expect(planMove(versions, 'z', site).map((r) => r.to)).toEqual(['content/z/a.md', 'content/z/b.zh.md'])
+  const bundle = keyed('content/p/a/index.md')
+  const other = buildPage('content/p/a/index.zh.md', '', site)
+  expect(moveProblem([bundle], 'z', [bundle, other])).toMatch(/shares this bundle/)
+})

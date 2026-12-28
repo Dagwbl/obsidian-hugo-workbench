@@ -2,17 +2,21 @@ import { Menu, setIcon } from 'obsidian'
 import type HugoWorkbenchPlugin from '../main'
 import { pageState } from '../core/pages'
 import type { HugoSite, PageEntry, PageState } from '../types'
-import { createTranslation, openPage } from './actions'
+import { TranslationModal } from './translations'
+import { openPage } from './actions'
 import { formatDay, showMenu } from './util'
 
 /** One button per site language: open it, create it, or see which files clash. */
-export function renderLanguageChips(parent: HTMLElement, plugin: HugoWorkbenchPlugin, page: PageEntry, offerMissing = true) {
+export function renderLanguageChips(parent: HTMLElement, plugin: HugoWorkbenchPlugin, page: PageEntry, offerMissing = true, align = false) {
   const { app, store } = plugin
   const status = store.statusOf(page)
   const chips = parent.createDiv({ cls: 'hwb-chips' })
 
   for (const { key, label } of store.site.languages) {
-    if (!offerMissing && status.missing.includes(key)) continue
+    if (!offerMissing && status.missing.includes(key)) {
+      if (align) chips.createSpan({ attr: { 'aria-hidden': 'true' } })
+      continue
+    }
     const name = label || key
     const chip = chips.createEl('button', { cls: 'hwb-chip', attr: { type: 'button', 'data-focus-key': `${page.path}|${key}` } })
     const clashing = status.conflicts.filter((path) => (path === page.path ? page : store.get(path))?.language === key)
@@ -38,15 +42,12 @@ export function renderLanguageChips(parent: HTMLElement, plugin: HugoWorkbenchPl
       chip.addClass('is-missing')
       chip.setText(`+ ${key}`)
       chip.setAttribute('aria-label', `Create the ${name} version as a draft`)
-      chip.addEventListener('click', () => {
-        chip.disabled = true
-        void createTranslation(plugin, page, key).finally(() => { chip.disabled = false })
-      })
+      chip.addEventListener('click', () => new TranslationModal(plugin, page, key).open())
     }
   }
 }
 
-const STATES: Record<Exclude<PageState, 'live'>, string> = { draft: 'Draft', scheduled: 'Scheduled', expired: 'Expired' }
+const STATES: Record<Exclude<PageState, 'live'>, string> = { unknown: 'Unknown status', draft: 'Draft', scheduled: 'Scheduled', expired: 'Expired' }
 
 /** What is wrong with the connection to Hugo, and where to correct it. Returns a function that shows it as it is now. */
 export function renderProblem(parent: HTMLElement, plugin: HugoWorkbenchPlugin): () => void {

@@ -1,4 +1,5 @@
 import { DEFAULT_TAXONOMIES } from '../core/pages'
+import { diagnostics, generatedPages } from './diagnostics'
 import { node } from '../node'
 import type { Env } from '../node'
 import type { HugoListRow, HugoSite, LanguageInfo } from '../types'
@@ -58,38 +59,19 @@ export function toolEnv(binary: string): Env {
 
 /** The ERROR entries in Hugo's log output, with their continuation lines. Empty when there are none. */
 export function hugoErrors(log: string): string {
-  const entries: string[] = []
-  let inError = false
-  for (const line of log.split(/\r?\n/)) {
-    const level = /^(ERROR|WARN|INFO|DEBUG)\s+/.exec(line)
-    if (level) {
-      inError = level[1] === 'ERROR'
-      if (inError) entries.push(line.slice(level[0].length))
-    } else if (inError) {
-      entries[entries.length - 1] += `\n${line}`
-    }
-  }
-  const messages = [...new Set(entries.map((entry) => entry.trimEnd()))]
-  const useful = messages.filter((message) => !/^logged \d+ error\(s\)$/.test(message))
-  return (useful.length ? useful : messages).join('\n')
+  return diagnostics(log).filter((entry) => entry.level === 'error').map((entry) => entry.message).join('\n')
 }
 
-/** Before 0.154 or so, Hugo gave its reason for stopping as an "Error:" line on standard output. */
-export function finalError(stdout: string): string {
-  return /^Error: (?:command error: )?([\s\S]*)/m.exec(stdout)?.[1]?.trim() ?? ''
-}
+export const OLDEST_HUGO = '0.160.0'
 
-/** The oldest version the tests pass with. */
-export const OLDEST_HUGO = '0.140'
-
-/** Whether this output of "hugo version" is older than another version, by default the oldest that we test with. Unknown versions, such as own builds, are not. */
-export function isOldHugo(version: string, oldest = OLDEST_HUGO): boolean {
+/** Locally built Hugo binaries may not report a version. */
+export function isOldHugo(version: string): boolean {
   const [, major, minor] = /\bv(\d+)\.(\d+)/.exec(version) ?? []
-  const [oldMajor, oldMinor] = oldest.split('.').map(Number) as [number, number]
+  const [oldMajor, oldMinor] = OLDEST_HUGO.split('.').map(Number) as [number, number]
   return !!major && (+major < oldMajor || (+major === oldMajor && +minor! < oldMinor))
 }
 
-/** "0.150.0" from the output of "hugo version", which also names the build. */
+/** "0.160.0" from the output of "hugo version", which also names the build. */
 export const shortVersion = (version: string) => /\bv(\d+(?:\.\d+)+)/.exec(version)?.[1] ?? version
 
 export class HugoCli {
@@ -100,11 +82,12 @@ export class HugoCli {
   }
 
   async site(): Promise<HugoSite> {
-    const json = await this.run(['config', '--format', 'json'])
+    // Without --printZero Hugo omits languages that use all the defaults.
+    const json = await this.run(['config', '--format', 'json', '--printZero'])
     const site = parseHugoConfig(json)
     const hooks = await findHooks(this.siteRoot, readConfig(json))
     // A template of the site's own is free to do what it likes, so give it the benefit of the doubt.
-    return { ...site, renders: { ...site.renders, links: site.renders?.links || hooks.link, callouts: hooks.blockquote } }
+    return { ...site, renders: { ...site.renders, links: site.renders?.links || hooks.link, images: site.renders?.images || hooks.image, ...(hooks.heading ? { customHeadings: true } : {}), callouts: hooks.blockquote } }
   }
 
   /** Where the site and its themes keep their files, as Hugo prints it. */
@@ -117,6 +100,19 @@ export class HugoCli {
   /** Builds the site as it would be published, without writing it anywhere. Rejects with Hugo's errors. */
   async check(): Promise<void> {
     await this.run(['--renderToMemory'])
+  }
+
+  /** Keep Hugo's structured log even if the build fails. No output goes to the publish directory. */
+  async diagnose(signal?: AbortSignal) {
+    const { stdout, stderr, error } = await this.execute(['--renderToMemory', '--printPathWarnings', '--printI18nWarnings'], signal)
+    return { findings: diagnostics(stderr, error?.message), generated: error ? undefined : generatedPages(stdout) }
+  }
+
+  async duplicatePaths(): Promise<string[]> {
+    const { findings } = await this.diagnose()
+    const errors = findings.filter((item) => item.level === 'error')
+    if (errors.length) throw new Error(errors.map((item) => item.message).join('\n'))
+    return findings.filter((item) => /^Duplicate target paths?:/i.test(item.message)).map((item) => item.message)
   }
 
   /** `path` is vault-relative and includes the content dir. Rejects with Hugo's own message; never overwrites. */
@@ -139,14 +135,19 @@ export class HugoCli {
     throw failure ?? new Error(`Hugo did not create ${path}.`)
   }
 
-  private run(args: string[]): Promise<string> {
-    return new Promise((resolve, reject) => {
+  private async run(args: string[]): Promise<string> {
+    const { stdout, stderr, error } = await this.execute(args)
+    if (error) throw new Error(hugoErrors(stderr) || stderr.trim() || error.message)
+    return stdout
+  }
+
+  private execute(args: string[], signal?: AbortSignal) {
+    return new Promise<{ stdout: string; stderr: string; error: Error | null }>((resolve) => {
       const options = {
-        cwd: this.siteRoot, env: toolEnv(this.binary), encoding: 'utf8', maxBuffer: Infinity, windowsHide: true,
+        cwd: this.siteRoot, env: toolEnv(this.binary), encoding: 'utf8', maxBuffer: Infinity, windowsHide: true, signal,
       } as const
       node.childProcess.execFile(this.binary, args, options, (error, stdout, stderr) => {
-        if (error) reject(new Error(hugoErrors(stderr) || stderr.trim() || finalError(stdout) || error.message))
-        else resolve(stdout)
+        resolve({ stdout, stderr, error })
       })
     })
   }
@@ -181,9 +182,11 @@ export function parseHugoList(csv: string): HugoListRow[] {
     return (row: string[]) => row[index] ?? ''
   }
   const path = column('path'), permalink = column('permalink'), kind = column('kind'), section = column('section')
+  const draft = column('draft')
   const publishDate = column('publishDate'), expiryDate = column('expiryDate')
   return rows.filter((row) => path(row)).map((row) => ({
     path: path(row).replaceAll('\\', '/'), permalink: permalink(row), kind: kind(row), section: section(row),
+    draft: /^(true|false)$/.test(draft(row)) ? draft(row) === 'true' : undefined,
     publishDate: publishDate(row), expiryDate: expiryDate(row),
   }))
 }
@@ -207,8 +210,8 @@ interface RawConfig {
   buildexpired?: boolean
   themesdir?: string
   markup?: { goldmark?: {
-    // "enabledefault" before 0.148.
-    renderhooks?: { link?: { useembedded?: string; enabledefault?: boolean } }
+    renderhooks?: { link?: { useembedded?: string }; image?: { useembedded?: string } }
+    parser?: { autoheadingid?: boolean; autoidtype?: string }
     extensions?: { extras?: { mark?: { enable?: boolean } } | null }
   } }
   languages?: Record<string, {
@@ -231,7 +234,7 @@ function readConfig(json: string): RawConfig {
 }
 
 /** Whether the site or its themes bring templates for links and callouts. True as well when a theme is not here to look at. */
-async function findHooks(siteRoot: string, { module, themesdir }: RawConfig): Promise<{ link: boolean; blockquote: boolean }> {
+async function findHooks(siteRoot: string, { module, themesdir }: RawConfig): Promise<{ link: boolean; image: boolean; heading: boolean; blockquote: boolean }> {
   const folders = (module?.mounts ?? []).filter((mount) => mount.source && mount.target?.startsWith('layouts')).map((mount) => node.path.resolve(siteRoot, mount.source!))
   if (!folders.length) folders.push(node.path.join(siteRoot, 'layouts'))
   let unknown = false
@@ -244,7 +247,7 @@ async function findHooks(siteRoot: string, { module, themesdir }: RawConfig): Pr
   }
   const files = (await Promise.all(folders.map((folder) => node.fs.promises.readdir(folder, { recursive: true }).catch(() => [])))).flat()
   const has = (name: string) => unknown || files.some((file) => new RegExp(`(?:^|[\\\\/])_markup[\\\\/]render-${name}(?:[-.][^\\\\/]*)?$`).test(file))
-  return { link: has('link'), blockquote: has('blockquote') }
+  return { link: has('link'), image: has('image'), heading: has('heading'), blockquote: has('blockquote') }
 }
 
 export function parseHugoConfig(json: string): HugoSite {
@@ -252,9 +255,9 @@ export function parseHugoConfig(json: string): HugoSite {
   const contentDir = cleanDir(raw.contentdir || 'content')
   const publishDir = cleanDir(raw.publishdir || 'public')
   const defaultLanguage = raw.defaultcontentlanguage || 'en'
-  const link = raw.markup?.goldmark?.renderhooks?.link
+  const { renderhooks, parser } = raw.markup?.goldmark ?? {}
 
-  // Recent versions leave languages.x.contentdir out and list it as a mount instead.
+  // Hugo reports language directories as mounts. On mobile we also read the raw config directly.
   const mounts = (raw.module?.mounts ?? []).filter((mount) => mount.source && mount.target === 'content')
   const mountLanguages = (mount: RawMount) => mount.sites?.matrix?.languages ?? (mount.lang ? [mount.lang] : [])
   const dirFor = (key: string) =>
@@ -279,7 +282,6 @@ export function parseHugoConfig(json: string): HugoSite {
   const usual = !raw.taxonomies || (taxonomies.length === DEFAULT_TAXONOMIES.length && DEFAULT_TAXONOMIES.every((name) => taxonomies.includes(name)))
   return {
     baseUrl: raw.baseurl ?? '',
-    // Older versions report another language's folder as the main one.
     contentDir: languages.find((l) => l.key === defaultLanguage)?.contentDir ?? contentDir,
     defaultLanguage, languages,
     ...(raw.mainsections?.length ? { mainSections: raw.mainsections } : {}),
@@ -288,7 +290,9 @@ export function parseHugoConfig(json: string): HugoSite {
     ...(raw.buildfuture ? { buildFuture: true } : {}),
     ...(raw.buildexpired ? { buildExpired: true } : {}),
     renders: {
-      links: link?.enabledefault === true || ['always', 'fallback'].includes(link?.useembedded ?? ''),
+      links: ['always', 'fallback'].includes(renderhooks?.link?.useembedded ?? ''),
+      images: ['always', 'fallback'].includes(renderhooks?.image?.useembedded ?? ''),
+      ...(parser?.autoheadingid === false || (parser?.autoidtype && parser.autoidtype !== 'github') ? { customHeadings: true } : {}),
       highlights: raw.markup?.goldmark?.extensions?.extras?.mark?.enable === true,
     },
   }

@@ -1,4 +1,4 @@
-import { debounce, PluginSettingTab, requireApiVersion, setIcon, Setting } from 'obsidian'
+import { debounce, PluginSettingTab, setIcon } from 'obsidian'
 import type { ExtraButtonComponent, SettingDefinitionGroup, SettingDefinitionItem, SettingDefinitionList, SettingDefinitionPage, SettingDefinitionRender, TextComponent } from 'obsidian'
 import { DEFAULT_NOTE_NAME, needsFolderName, noteNameProblem } from '../core/folder-notes'
 import type { NoteType } from '../core/folder-notes'
@@ -15,7 +15,7 @@ import { cleanDir, PathSuggest, readableUrl } from './util'
 
 /** Those without a field on the settings page show up there once they are changed: see changedSettings. */
 export interface WorkbenchSettings {
-  /** Only read by old versions of Obsidian, and to take over a path set before 0.3. Use plugin.hugoPath. */
+  /** Import a pre-0.3 path on devices that have no local path yet. */
   hugoPath: string
   /** Relative to the vault, or absolute. Empty: search in and around the vault. */
   siteFolder: string
@@ -51,8 +51,6 @@ export interface WorkbenchSettings {
   hideHugoFiles: boolean
   /** Other paths to leave out, or with "!" in front to keep. "*" is any text. */
   hiddenFiles: string[]
-  /** Only used by old versions of Obsidian: whether the post details were put in the sidebar. */
-  panelAdded: boolean
   /** Last settings read from Hugo, so languages are still known when Hugo is not available. */
   lastSite: HugoSite | null
 }
@@ -90,7 +88,6 @@ const DEFAULTS: WorkbenchSettings = {
   excludedFolders: [],
   hideHugoFiles: false,
   hiddenFiles: [],
-  panelAdded: false,
   lastSite: null,
 }
 
@@ -117,27 +114,22 @@ interface TextOptions {
 }
 
 const splitList = (value: string) => value.split(',').map((part) => part.trim()).filter(Boolean)
-const holds = (rule: boolean | (() => boolean) | undefined) => (typeof rule === 'function' ? rule() : rule ?? true)
 
 export class WorkbenchSettingTab extends PluginSettingTab {
   icon = 'newspaper'
-  private cleanups: (() => void)[] = []
-  /** Name of the page that is open, before Obsidian 1.13. Null is the first page. */
-  private openPage: string | null = null
   /** Whether the site and Hugo can be set by hand. Stays on, so that a field does not vanish while it is typed in. */
   private showConnection = false
   private readonly reconnect = debounce(() => void this.plugin.store.reload(), 800, true)
 
   constructor(private readonly plugin: HugoWorkbenchPlugin) { super(plugin.app, plugin) }
 
-  /** Obsidian 1.13 and later draw the pages from this and can search them. Before, drawPage does. */
   getSettingDefinitions(): SettingDefinitionItem[] {
     return [
       { type: 'group', cls: 'hwb-settings-status', items: [this.status(), ...this.connectionFields()] },
       {
         type: 'group',
         items: [
-          this.toggle('Open home at startup', 'Show your posts when this vault opens.', 'homeAtStartup'),
+          { name: 'Open home at startup', desc: 'Show your posts when this vault opens.', control: { type: 'toggle', key: 'homeAtStartup' } },
           this.folderNotesPage(),
           this.hiddenFilesPage(),
         ],
@@ -173,7 +165,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
           setting.addExtraButton((button) => {
             edit = button.setIcon('settings-2').setTooltip('Choose the site or Hugo yourself').onClick(() => {
               this.showConnection = !this.showConnection
-              this.redraw()
+              this.refreshDomState()
               this.containerEl.querySelector<HTMLElement>('.hwb-status-row .hwb-edit-site')?.focus()
             })
             button.extraSettingsEl.addClass('hwb-edit-site')
@@ -187,7 +179,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
           if (problem && !this.showConnection) {
             this.showConnection = true
             // Only once this row is on the page.
-            if (drawn) return this.redraw()
+            if (drawn) return this.refreshDomState()
           }
           const state = problem ? 'warning' : ready ? 'ok' : 'busy'
           const count = store.content.pages.length
@@ -221,7 +213,6 @@ export class WorkbenchSettingTab extends PluginSettingTab {
   private folderNotesPage(): SettingDefinitionPage {
     const { settings } = this.plugin
     const on = () => settings.folderNotes
-    const changed = () => this.plugin.folderNotes.settingsChanged()
     const { vault } = this.app
     return {
       type: 'page',
@@ -232,32 +223,35 @@ export class WorkbenchSettingTab extends PluginSettingTab {
         {
           type: 'group',
           items: [
-            this.toggle('Open folder notes', 'Click a folder to open its note. In your site, that is its index.md or _index.md if it has one. Turn off other folder note plugins first.', 'folderNotes', () => {
-              changed()
-              this.redraw()
-            }),
+            {
+              name: 'Open folder notes',
+              desc: 'Click a folder to open its note. In your site, that is its index.md or _index.md if it has one. Turn off other folder note plugins first.',
+              control: { type: 'toggle', key: 'folderNotes' },
+            },
           ],
         },
         {
           type: 'group',
           visible: on,
           items: [
-            this.choice('Folders with a note', 'How their names look in the file explorer.', FOLDER_STYLES, () => settings.folderNoteStyle, (value) => {
-              settings.folderNoteStyle = value as FolderStyle
-              changed()
-            }),
-            this.text({
+            {
+              name: 'Folders with a note',
+              desc: 'How their names look in the file explorer.',
+              control: { type: 'dropdown', key: 'folderNoteStyle', options: FOLDER_STYLES },
+            },
+            {
               name: 'Note name',
               desc: '{{folder_name}} is the name of the folder. You can also use one name for all, such as README.',
-              value: () => settings.folderNoteName,
-              placeholder: DEFAULT_NOTE_NAME,
-              problem: (value) => noteNameProblem(value) ?? (settings.folderNotesBeside && needsFolderName(value) ? 'Notes beside their folder need {{folder_name}} in their name.' : null),
-              save: (value) => {
-                settings.folderNoteName = value.trim() || DEFAULT_NOTE_NAME
-                changed()
+              control: {
+                type: 'text', key: 'folderNoteName', placeholder: DEFAULT_NOTE_NAME,
+                validate: (value) => noteNameProblem(value) ?? (settings.folderNotesBeside && needsFolderName(value) ? 'Notes beside their folder need {{folder_name}} in their name.' : undefined),
               },
-            }),
-            this.toggle('Create notes automatically', 'Give a folder a note when you make it in the file explorer. Not in your site, where you choose between a post and a collection.', 'autoFolderNotes'),
+            },
+            {
+              name: 'Create notes automatically',
+              desc: 'Give a folder a note when you make it in the file explorer. Not in your site, where you choose between a post and a collection.',
+              control: { type: 'toggle', key: 'autoFolderNotes' },
+            },
             this.text({
               name: 'Note template',
               desc: 'A note to copy into new folder notes outside your site. It can use {{title}}, {{date}} and {{time}}, or Templater.',
@@ -276,7 +270,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
               suggest: () => vault.getAllFolders().map((folder) => folder.path),
               save: (value) => {
                 settings.excludedFolders = splitList(value).map(cleanDir).filter(Boolean)
-                changed()
+                this.plugin.folderNotes.settingsChanged()
               },
             }),
           ],
@@ -297,7 +291,12 @@ export class WorkbenchSettingTab extends PluginSettingTab {
         type: 'group',
         items: [
           // Not when the vault is only the content folder.
-          this.toggle('Hide Hugo\'s own files', 'Themes, layouts, config, the built site and the like. Your content and static folders stay.', 'hideHugoFiles', () => hiddenFiles.refresh(), () => settings.hideHugoFiles || hiddenFiles.hugoFiles.length > 0),
+          {
+            name: "Hide Hugo's own files",
+            desc: 'Themes, layouts, config, the built site and the like. Your content and static folders stay.',
+            visible: () => settings.hideHugoFiles || hiddenFiles.hugoFiles.length > 0,
+            control: { type: 'toggle', key: 'hideHugoFiles' },
+          },
           this.text({
             name: 'Also hide',
             desc: 'Or right-click a file or folder and choose "Hide in file explorer". Separate paths with commas. * stands for any text, as in *.pdf, and ! in front keeps something visible.',
@@ -336,11 +335,11 @@ export class WorkbenchSettingTab extends PluginSettingTab {
       }, () => store.paths?.siteRoot),
       this.connection({
         name: 'Hugo path',
-        desc: `The Hugo program.${requireApiVersion('1.8.7') ? ' Each computer keeps its own path.' : ''}`,
+        desc: 'The Hugo program. Each computer keeps its own path.',
         value: () => plugin.hugoPath,
         save: (value) => { plugin.hugoPath = value },
         visible,
-      }, () => store.cli?.binary),
+      }, () => store.detectedBinary ?? undefined),
     ]
   }
 
@@ -397,19 +396,11 @@ export class WorkbenchSettingTab extends PluginSettingTab {
   }
 
   private postType(type: PostType): SettingDefinitionRender {
-    const { postTypes } = this.plugin.settings
     return {
+      id: type.id,
       name: [type.icon, type.name].filter(Boolean).join(' '),
       desc: type.path,
       render: (setting) => {
-        const at = postTypes.indexOf(type)
-        // From 1.13 on, Obsidian adds a handle to drag it by.
-        if (at > 0 && !requireApiVersion('1.13.0')) {
-          setting.addExtraButton((button) => button.setIcon('arrow-up').setTooltip(`Move ${type.name} up`).onClick(() => {
-            postTypes.splice(at - 1, 0, ...postTypes.splice(at, 1))
-            this.typesChanged()
-          }))
-        }
         setting.addExtraButton((button) => button.setIcon('pencil').setTooltip(`Edit ${type.name}`).onClick(() => this.editType(type)))
       },
     }
@@ -481,7 +472,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
         const foundEl = setting.infoEl.createDiv({ cls: 'hwb-found' })
         const show = () => {
           const path = found()
-          foundEl.setText(path ? `Using ${path}` : 'Not found')
+          foundEl.setText(path ? `Found ${path}` : 'Not found')
         }
         show()
         const stop = this.plugin.store.onChange(show)
@@ -494,123 +485,21 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     }
   }
 
-  private choice(name: string, desc: string, options: Record<string, string>, value: () => string, change: (value: string) => void, visible?: () => boolean): SettingDefinitionRender {
-    return {
-      name,
-      desc,
-      ...(visible ? { visible } : {}),
-      render: (setting) => {
-        setting.addDropdown((dropdown) => {
-          dropdown.selectEl.setAttribute('aria-label', name)
-          dropdown.addOptions(options).setValue(value()).onChange((picked) => {
-            change(picked)
-            void this.plugin.saveSettings()
-          })
-        })
-      },
-    }
-  }
-
-  private toggle(name: string, desc: string, key: 'homeAtStartup' | 'hideHugoFiles' | 'folderNotes' | 'autoFolderNotes', changed?: () => void, visible?: () => boolean): SettingDefinitionRender {
-    const { settings } = this.plugin
-    return {
-      name,
-      desc,
-      ...(visible ? { visible } : {}),
-      render: (setting) => {
-        setting.addToggle((toggle) => {
-          toggle.toggleEl.setAttribute('aria-label', name)
-          toggle.setValue(settings[key]).onChange((on) => {
-            settings[key] = on
-            changed?.()
-            void this.plugin.saveSettings()
-          })
-        })
-      },
-    }
-  }
-
-  /** Only called by Obsidian before 1.13. */
-  display() { this.drawPage() }
-
-  /** The same pages for Obsidian before 1.13, which has no pages of its own. */
-  private drawPage() {
-    this.cleanUp()
-    const { containerEl } = this
-    containerEl.empty()
-    const items = this.getSettingDefinitions()
-    const pages = items.flatMap((item) => ('items' in item ? item.items ?? [] : [])).filter((item): item is SettingDefinitionPage => 'type' in item)
-    const page = pages.find(({ name }) => name === this.openPage)
-    if (page) {
-      new Setting(containerEl).setName(page.name).setHeading().then((setting) => {
-        setting.settingEl.addClass('hwb-settings-back')
-        setting.addExtraButton((button) => {
-          button.setIcon('arrow-left').setTooltip('Back').onClick(() => this.goTo(null))
-          setting.settingEl.prepend(button.extraSettingsEl)
-        })
-      })
-    }
-    for (const item of page?.items ?? items) this.drawGroup(item as SettingDefinitionGroup | SettingDefinitionList)
-  }
-
-  private drawGroup(group: SettingDefinitionGroup | SettingDefinitionList) {
-    if (!holds(group.visible)) return
-    const el = this.containerEl.createDiv({ cls: ['hwb-settings-group', ...(group.cls ? [group.cls] : [])] })
-    const add = 'addItem' in group ? group.addItem : undefined
-    if (group.heading) {
-      const heading = new Setting(el).setName(group.heading).setHeading()
-      if (add) heading.addButton((button) => button.setButtonText(add.name).onClick(() => add.action(button.buttonEl)))
-    }
-    for (const item of group.items ?? []) {
-      if (!holds(item.visible)) continue
-      const setting = new Setting(el).setName(item.name)
-      if (item.desc) setting.setDesc(item.desc)
-      if ('type' in item) this.drawPageLink(setting, item)
-      else {
-        const cleanup = ((item as SettingDefinitionRender).render as (setting: Setting) => void | (() => void))(setting)
-        if (cleanup) this.cleanups.push(cleanup)
-      }
-    }
-    if (!group.items?.length && 'emptyState' in group && group.emptyState) el.createDiv({ cls: 'hwb-hint', text: group.emptyState as string })
-  }
-
-  private drawPageLink(setting: Setting, { name, displayValue }: SettingDefinitionPage) {
-    setting.settingEl.addClass('hwb-settings-link')
-    setting.controlEl.createSpan({ cls: 'hwb-settings-value', text: typeof displayValue === 'function' ? displayValue() : displayValue ?? '' })
-    setting.addExtraButton((button) => {
-      button.setIcon('chevron-right').setTooltip(`Open ${name}`)
-      // A click on the button also reaches the row.
-      setting.settingEl.addEventListener('click', () => this.goTo(name))
-    })
-  }
-
-  private goTo(page: string | null) {
-    this.openPage = page
-    this.drawPage()
-    this.containerEl.scrollTop = 0
-    this.containerEl.querySelector<HTMLElement>('.clickable-icon')?.focus({ preventScroll: true })
+  async setControlValue(key: string, value: unknown) {
+    if (key === 'folderNoteName' && typeof value === 'string') value = value.trim() || DEFAULT_NOTE_NAME
+    await super.setControlValue(key, value)
+    if (key === 'folderNotes' || key === 'folderNoteStyle' || key === 'folderNoteName') this.plugin.folderNotes.settingsChanged()
+    if (key === 'hideHugoFiles') this.plugin.hiddenFiles.refresh()
   }
 
   hide() {
-    this.cleanUp()
-    this.openPage = null
     this.showConnection = false
     super.hide()
-  }
-
-  private cleanUp() { for (const cleanup of this.cleanups.splice(0)) cleanup() }
-
-  /** Shows or hides what depends on another setting. */
-  private redraw() {
-    if (requireApiVersion('1.13.0')) this.refreshDomState()
-    else this.drawPage()
   }
 
   /** Shows the settings as they are now, if the page is open. */
   refresh() {
     if (!this.containerEl.isShown()) return
-    // Before Obsidian 1.13 there is no update().
-    if (requireApiVersion('1.13.0')) this.update()
-    else this.drawPage()
+    this.update()
   }
 }

@@ -17,8 +17,8 @@
   <a href="https://github.com/Dagwbl/obsidian-hugo-workbench/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Dagwbl/obsidian-hugo-workbench?color=8b6cef"></a>
   <a href="https://github.com/Dagwbl/obsidian-hugo-workbench/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/Dagwbl/obsidian-hugo-workbench/actions/workflows/test.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
-  <a href="https://obsidian.md/download"><img alt="Requires Obsidian 1.7.2 or later" src="https://img.shields.io/badge/Obsidian-1.7.2%2B-8b6cef?logo=obsidian&logoColor=white"></a>
-  <a href="https://gohugo.io/installation/"><img alt="Requires Hugo 0.140 or later" src="https://img.shields.io/badge/Hugo-0.140%2B-ff4088?logo=hugo&logoColor=white"></a>
+  <a href="https://obsidian.md/download"><img alt="Requires Obsidian 1.16.0 or later" src="https://img.shields.io/badge/Obsidian-1.16.0%2B-8b6cef?logo=obsidian&logoColor=white"></a>
+  <a href="https://gohugo.io/installation/"><img alt="Requires Hugo 0.160.0 or later" src="https://img.shields.io/badge/Hugo-0.160.0%2B-ff4088?logo=hugo&logoColor=white"></a>
 </p>
 
 <p>
@@ -30,7 +30,7 @@
 ![The home page: a calendar, categories, series and tags on the left, the list of posts, and the details and text of one post on the right](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/home.png)
 
 > [!NOTE]
-> **You need Hugo 0.140 or later and Obsidian 1.7.2 or later.** Phones and tablets have no Hugo or Git, so there you can write and organize, but not preview, move posts or publish. Publishing also needs Git, with a branch that is connected to a remote and pushes without asking for a password.
+> **You need Hugo 0.160.0 or later and Obsidian 1.16.0 or later.** Phones and tablets have no Hugo or Git, so there you can write and organize, but not preview, move posts or publish. Publishing also needs Git, with a branch that is connected to a remote and pushes without asking for a password.
 
 ## Overview
 
@@ -42,7 +42,7 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 
 | Feature | Description |
 | --- | --- |
-| **Home page** | Start a post, preview or publish the site, and see every post in one list, next to a calendar of them. Read one without opening it. It can open by itself when Obsidian starts. |
+| **Home page** | Resume your latest draft, revisit recently edited posts or start a new one. Browse the calendar and full post list, preview or publish the site. Home can open when Obsidian starts. |
 | **Filters** | Narrow the list by text, status (draft, scheduled, published, expired), category, series, tags, day, language or missing translation. |
 | **Post types** | Give your diary, notes or recipes their own button and command, with their own folder, filename and archetype. |
 | **Quick entries** | Add a timed line to today's diary without looking for the file. It is created if it does not exist. |
@@ -52,13 +52,17 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 | **Phone and tablet** | Write posts and diary entries, browse your posts, and use folder notes, without Hugo or Git. |
 | **Move with redirects** | Move a post to another collection, or rename or move a whole collection. Translations and images go along, and the old addresses keep working. |
 | **Folder for a post** | Turn a post into a folder that holds its images too. Its address stays the same. |
-| **Translations** | One button per language opens a translation, or creates it as a draft. |
+| **Translations** | Edit two languages side by side. Start a draft with a blank body or a copy of the source text. Link localized filenames and folders with [`translationKey`](docs/guide.md#translations). |
+| **Images and files** | Browse page resources, pick a vault or device file, and preview the Markdown before inserting it. |
 | **Shortcodes** | Type `{{<` in a post, or pick from the right sidebar. The list has those of your site, its theme and modules, and Hugo itself, with their parameters. |
+| **[Property actions](docs/guide.md#property-actions)** | Open the menu of a Hugo property in a note or Bases to change draft status, set dates, edit a slug or find related posts. |
 | **Post details** | Click a post on the home page, or open the panel beside a note, to set draft and slug, see the live address, and check the title, description and required fields. |
+| **[Problems](docs/guide.md#problems)** | Check the site in memory, filter errors and warnings by file or source, and jump to the affected line in a note. |
+| **[Links and images](docs/guide.md#what-looks-different-on-your-site)** | Check Markdown references, HTML links and images, heading anchors, and files supplied by themes. Preview fixes before applying them. |
 | **Obsidian syntax** | Find wikilinks, pasted images, comments and broken links that your site would show wrongly, and convert links and images in one step. |
 | **New post** | Pick a folder, language and title. Your Hugo archetypes apply. |
 | **Live preview** | See the page as your theme renders it, beside the editor. Build errors show up there too. |
-| **Publish** | Choose which changes go live. The site is test-built, committed and pushed; your host does the rest. |
+| **Publish** | Review selected files, earlier commits and the Hugo build report before confirming a push. |
 
 ![A post, its preview, and the shortcodes and details in the right sidebar](https://raw.githubusercontent.com/Dagwbl/obsidian-hugo-workbench/main/docs/images/preview.png)
 
@@ -75,9 +79,9 @@ To install it by hand instead:
 ## Quick start
 
 1. Open a vault that is your Hugo site, sits inside it (such as its `content` folder), or contains it. The plugin finds the site by itself.
-2. Click the house icon in the ribbon for the **home page**, which lists your posts.
+2. Click the hexagonal H icon in the ribbon for the **home page**, which lists your posts.
 3. Open a post and click the **Hugo post** icon in the right sidebar to insert shortcodes and see its details. If you closed that panel, bring it back with the command **Hugo Workbench: Open post details**. The command **Hugo Workbench: Open preview** shows the post on your site.
-4. When it looks right, choose **Publish…**, tick what should go live, and confirm.
+4. When it looks right, choose **Publish…**, check the selected files and inline build report, then confirm the push.
 
 Site not found, or something unusual about your setup? See the [guide](https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/docs/guide.md).
 

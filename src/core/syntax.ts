@@ -15,6 +15,10 @@ export interface Finding {
   heading: string
   /** The text after "|" in a wikilink. */
   alias: string
+  /** Keep query strings and fragments byte-for-byte when replacing an inline destination. */
+  suffix?: string
+  /** These may be shared or use different escaping. Diagnose without rewriting them. */
+  form?: 'reference' | 'html'
 }
 
 const LINK_END = /\]\(\s*(<[^<>\n]*>|(?:[^\s()\\]|\\.|\([^\s()]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?\s*\)/g
@@ -22,7 +26,7 @@ const LINK_END = /\]\(\s*(<[^<>\n]*>|(?:[^\s()\\]|\\.|\([^\s()]*\))+)(?:\s+(?:"[
 const blank = (text: string) => text.replace(/[^\n]/g, ' ')
 
 /** Blanks out what is never read as Markdown, keeping every offset. */
-function withoutCode(text: string): string {
+export function withoutCode(text: string): string {
   const lines = text.split('\n')
   let fence: string | null = null
   let inList = false
@@ -84,10 +88,21 @@ function isImage(text: string, close: number): boolean {
 export function findSyntax(source: string, bodyStart = 0): Finding[] {
   let text = blank(source.slice(0, bodyStart)) + withoutCode(source.slice(bodyStart))
   const found: Finding[] = []
+  const starts = [0]
+  for (let i = source.indexOf('\n'); i >= 0; i = source.indexOf('\n', i + 1)) starts.push(i + 1)
+  const lineAt = (offset: number) => {
+    let lo = 0, hi = starts.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (starts[mid]! <= offset) lo = mid + 1
+      else hi = mid
+    }
+    return lo
+  }
   const add = (kind: SyntaxKind, start: number, end: number, more: Partial<Finding> = {}, shownFrom = start, shownTo = end) => {
     const shown = source.slice(shownFrom, shownTo).replace(/\s+/g, ' ').trim()
     found.push({
-      kind, start, end, line: source.slice(0, shownFrom).split('\n').length,
+      kind, start, end, line: lineAt(shownFrom),
       snippet: shown.length > 80 ? `${shown.slice(0, 79)}…` : shown,
       target: '', heading: '', alias: '', ...more,
     })
@@ -108,20 +123,54 @@ export function findSyntax(source: string, bodyStart = 0): Finding[] {
     const link = m[2]!.replace(/\\$/, '')
     add(m[1] ? 'embed' : 'wikilink', m.index, m.index + m[0].length, { ...split(link), alias: m[3]?.trim() ?? '' })
   })
+  const destination = (kind: 'link' | 'image', raw: string, start: number, from: number, to: number, form?: Finding['form']) => {
+    const address = raw.startsWith('<') ? raw.slice(1, -1) : raw
+    if (!address || /^(?:[a-z][a-z\d+.-]*:|\/\/|\?)/i.test(address)) return
+    const { target, heading } = split(address)
+    const suffix = /[?#].*$/.exec(address)?.[0]
+    const path = decode(target.replace(/\?.*$/, '').replace(/\\(?=[!-/:-@[-`{-~])/g, ''))
+    if ((!path && !heading) || path.includes('\0') || path.includes('\\')) return
+    add(kind, start, start + raw.length, { target: path, heading: decode(heading), suffix, form }, from, to)
+  }
+
+  // Only literal HTML destinations. A shortcode inside an attribute was blanked by withoutCode.
+  take(/<(a|img)\s+(?:"[^"]*"|'[^']*'|[^"'<>])*>/gi, (m) => {
+    const kind = m[1]!.toLowerCase() === 'img' ? 'image' : 'link'
+    const attributes = /\s+([^\s=<>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g
+    for (const attr of m[0].matchAll(attributes)) {
+      if (attr[1]!.toLowerCase() !== (kind === 'image' ? 'src' : 'href')) continue
+      const raw = attr[2] ?? attr[3] ?? attr[4]!
+      const at = m.index + attr.index + attr[0].lastIndexOf(raw)
+      if (source.slice(at, at + raw.length) === raw) destination(kind, raw.trim(), at, m.index, m.index + m[0].length, 'html')
+      break
+    }
+  })
+
+  const label = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase()
+  const definitions = new Map<string, { raw: string; start: number }>()
+  take(/^ {0,3}\[([^[\]\n]{1,999})\]:[ \t]*(?:\r?\n[ \t]*)?(<[^<>\n]+>|\S+)/gm, (m) => {
+    const id = label(m[1]!)
+    if (id.startsWith('^')) return
+    if (!definitions.has(id)) definitions.set(id, { raw: m[2]!, start: m.index + m[0].lastIndexOf(m[2]!) })
+  })
   const brackets = text
   take(LINK_END, (m) => {
     const raw = m[1]!
-    const address = raw.startsWith('<') ? raw.slice(1, -1) : raw
-    if (!address || /^(?:[a-z][a-z\d+.-]*:|\/\/|#|\?)/i.test(address)) return
     const start = m.index + m[0].indexOf(raw, 2)
-    const { target, heading } = split(address)
     const open = brackets.lastIndexOf('[', m.index)
-    add(isImage(brackets, m.index) ? 'image' : 'link', start, start + raw.length,
-      { target: decode(target.replace(/\?.*$/, '').replace(/\\(?=[!-/:-@[-`{-~])/g, '')), heading },
-      Math.max(0, brackets[open - 1] === '!' ? open - 1 : open), m.index + m[0].length)
+    if (open < 0 || brackets[open - 1] === '\\' || source.slice(start, start + raw.length) !== raw) return
+    destination(isImage(brackets, m.index) ? 'image' : 'link', raw, start,
+      brackets[open - 1] === '!' ? open - 1 : open, m.index + m[0].length)
   })
+  if (definitions.size) {
+    for (const m of text.matchAll(/(!?)\[([^[\]\n]{0,999})\](?:\[([^[\]\n]{0,999})\])?/g)) {
+      if (text[m.index - 1] === '\\') continue
+      const def = definitions.get(label(m[3] || m[2]!))
+      if (def) destination(m[1] ? 'image' : 'link', def.raw, def.start, m.index, m.index + m[0].length, 'reference')
+    }
+  }
   take(/https?:\/\/\S+/g, () => {})
   take(/^[ \t]*(?:>[ \t]*)+\[![\w-]+\][+-]?/gm, (m) => add('callout', m.index, m.index + m[0].length))
   take(/(^|[^=\\])==(?![\s=])(?:[^\n]*?[^\s=])?==(?!=)/g, (m) => add('highlight', m.index + m[1]!.length, m.index + m[0].length))
-  return found.sort((a, b) => a.start - b.start)
+  return found.sort((a, b) => a.line - b.line || a.start - b.start)
 }

@@ -4,6 +4,7 @@ import { applyFixes, checkContent } from '../core/content'
 import type { ContentCheck, ContentProblem } from '../core/content'
 import { parseFrontMatter } from '../core/frontmatter'
 import { renamed } from '../core/move'
+import { editorColumn } from '../hugo/diagnostics'
 import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
 import type { PageEntry } from '../types'
@@ -22,23 +23,25 @@ async function sameFile(app: App, a: TFile, b: TFile): Promise<boolean> {
 }
 
 /** Checks the text of a page for what Hugo would show differently from Obsidian. */
-export function pageProblems(plugin: HugoWorkbenchPlugin, page: PageEntry, text: string): Promise<ContentProblem[]> {
+export function pageProblems(plugin: HugoWorkbenchPlugin, page: PageEntry, text: string, fm = parseFrontMatter(text)): Promise<ContentProblem[]> {
   const { app, store } = plugin
   const { vault } = app
-  const { bodyStart, error } = parseFrontMatter(text)
+  const { bodyStart, error } = fm
   // Without an end to the front matter there is no telling where the text starts.
   if (error) return Promise.resolve([])
   const copies = new Map<string, string>()
   return checkContent(text, bodyStart, {
     page, site: store.site, now: Date.now(), ignored: plugin.settings.ignoredChecks,
     pageAt: (path) => store.get(path),
+    pageAtUrl: (url) => store.pageAtUrl(url),
+    anchors: (path) => store.anchors(path),
     exists: (path) => vault.getFileByPath(path) !== null,
     resolve: (link) => app.metadataCache.getFirstLinkpathDest(getLinkpath(link), page.path)?.path ?? null,
     staticAddress: (path) => {
       const inSite = store.toSite(path)
       return inSite?.startsWith('static/') ? inSite.slice('static/'.length) : null
     },
-    isPublished: (address) => store.isPublished(address),
+    isPublished: (address, tree) => store.isPublished(address, tree),
     place: async (path, folder) => {
       const file = vault.getFileByPath(path)!
       const dot = file.name.lastIndexOf('.')
@@ -57,12 +60,13 @@ export function pageProblems(plugin: HugoWorkbenchPlugin, page: PageEntry, text:
 }
 
 /** Opens the page with the cursor on a line, counted from 1. */
-export async function openAtLine(app: App, path: string, line: number) {
+export async function openAtLine(app: App, path: string, line: number, column = 1) {
   await openPage(app, path)
   const view = app.workspace.getLeavesOfType('markdown').map((leaf) => leaf.view)
     .find((v): v is MarkdownView => v instanceof MarkdownView && v.file?.path === path)
   if (!view) return
-  const at = { line: line - 1, ch: 0 }
+  const row = Math.max(0, Math.min(line - 1, view.editor.lastLine()))
+  const at = { line: row, ch: editorColumn(view.editor.getLine(row), column) }
   view.editor.setCursor(at)
   view.editor.scrollIntoView({ from: at, to: at }, true)
   view.editor.focus()

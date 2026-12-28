@@ -12,7 +12,7 @@ export interface HugoSite {
   /** The ways the site groups pages, as named in the front matter. Absent when they are Hugo's own: categories and tags. */
   taxonomies?: string[]
   /** What the site turns into HTML beyond plain Markdown. Absent, or a part of it, when that is not known. */
-  renders?: { links?: boolean; callouts?: boolean; highlights?: boolean }
+  renders?: { links?: boolean; images?: boolean; customHeadings?: boolean; callouts?: boolean; highlights?: boolean }
   /** Where the site is built to. Absent when that is the usual folder, public. */
   publishDir?: string
   /** The site publishes pages before their date. */
@@ -34,6 +34,7 @@ export interface ParsedFrontMatter {
 
 /** One row of `hugo list all`. */
 export interface HugoListRow {
+  draft?: boolean
   path: string; permalink: string; kind: string; section: string
   /** With the site's timezone and front matter settings applied; "" when there is none. */
   publishDate: string; expiryDate: string
@@ -61,7 +62,9 @@ export interface PageEntry {
   /** Sort order among its siblings; 0 is unset and goes last. */
   weight: number
   language: string
-  /** Same for every translation of one page. */
+  /** Content-relative path without the language suffix or extension. */
+  pathKey: string
+  /** Explicit front matter value, empty for path-based matching. Never a filesystem path. */
   translationKey: string
   /** Null until Hugo reports it. */
   permalink: string | null
@@ -69,7 +72,7 @@ export interface PageEntry {
 }
 
 /** Whether readers can see a page. */
-export type PageState = 'draft' | 'scheduled' | 'expired' | 'live'
+export type PageState = 'unknown' | 'draft' | 'scheduled' | 'expired' | 'live'
 
 export interface TranslationStatus {
   /** language key -> path of the existing file. */
