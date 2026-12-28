@@ -1,6 +1,6 @@
 {
   "name": "obsidian-hugo-workbench",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Organize, check, preview and publish your Hugo site without leaving your vault.",
   "license": "MIT",
   "private": true,
