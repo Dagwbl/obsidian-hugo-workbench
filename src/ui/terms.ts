@@ -1,8 +1,6 @@
-import { setIcon } from 'obsidian'
-import { addsUp, compareTaxonomies, resetTaxonomyLabel, termLabel } from '../core/taxonomy-filters'
-import { iconButton, keepFocus, nameArea } from './util'
+import { addsUp, compareTaxonomies, resetTaxonomyLabel, termLabel, visibleTerms } from '../core/taxonomy-filters'
+import { iconButton, keepFocus, nameArea, setButtonIcon } from './util'
 
-const COLLATOR = new Intl.Collator(undefined, { numeric: true })
 const isSidebarLevel = (name: string) => /^(categories|series|tags)$/i.test(name)
 
 /** Available terms and their counts at one level of the sidebar. */
@@ -41,65 +39,90 @@ export class TermLists {
 
 class TermList {
   readonly el: HTMLElement
-  private readonly heading: HTMLButtonElement
-  private readonly chevron: HTMLElement
-  private readonly resetButton: HTMLButtonElement
+  private readonly actionButton: HTMLButtonElement
   private readonly search: HTMLInputElement
   private readonly listEl: HTMLElement
-  private readonly limit: number
   private signature = ''
-  private all = false
   private last: TermGroup | null = null
 
   constructor(parent: HTMLElement, private readonly name: string, private readonly toggle: (term: string) => void, reset: () => void) {
     const tags = addsUp(name)
-    const bounded = /^(categories|series)$/i.test(name)
-    this.limit = bounded ? 6 : 15
     this.el = parent.createDiv({ cls: 'hwb-terms' })
     this.el.toggleClass('hwb-tags', tags)
     this.el.toggleClass('is-list', !tags)
-    this.el.toggleClass('is-bounded', bounded)
     const label = name.charAt(0).toUpperCase() + name.slice(1)
-    const header = this.el.createDiv({ cls: 'hwb-term-header' })
-    const heading = header.createEl('h3')
-    this.heading = heading.createEl('button', { cls: 'hwb-term-heading', text: label, type: 'button' })
-    this.chevron = this.heading.createSpan({ attr: { 'aria-hidden': 'true' } })
-    this.heading.onclick = () => {
-      this.all = !this.all
-      if (!this.all) this.search.value = ''
-      if (this.last) this.render(this.last)
-    }
-    const resetLabel = resetTaxonomyLabel(name)
-    this.resetButton = iconButton(header, 'refresh-cw', resetLabel, () => {
-      this.heading.focus({ preventScroll: true })
-      reset()
+    const field = this.el.createDiv({ cls: 'hwb-term-field' })
+    const searchLabel = `Search ${name}`
+    const searchButton = field.createEl('button', {
+      cls: 'hwb-term-search-button', type: 'button', text: label, attr: { 'aria-label': searchLabel },
     })
-    this.resetButton.title = resetLabel
-    this.search = this.el.createEl('input', { cls: 'hwb-term-search', type: 'search', placeholder: `Find in ${name}`, attr: { 'aria-label': `Find in ${name}` } })
-    this.search.addEventListener('input', () => { if (this.last) this.render(this.last) })
+    const openSearch = () => {
+      searchButton.toggle(false)
+      this.search.toggle(true)
+      this.search.focus()
+    }
+    searchButton.onclick = openSearch
+    searchButton.title = searchLabel
+    this.search = field.createEl('input', {
+      cls: 'hwb-term-search', type: 'search', placeholder: `${searchLabel}…`, attr: { 'aria-label': searchLabel },
+    })
+    const closeSearch = () => {
+      searchButton.toggle(true)
+      this.search.toggle(false)
+    }
+    closeSearch()
+    this.search.onblur = () => {
+      if (!this.search.value) closeSearch()
+    }
+    this.search.oninput = () => this.updateSearch()
+    this.search.onkeydown = (event) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      event.stopPropagation()
+      this.search.value = ''
+      closeSearch()
+      searchButton.focus({ preventScroll: true })
+      this.updateSearch()
+    }
+    this.actionButton = iconButton(field, 'search', searchLabel, () => {
+      if (!this.hasSearchOrFilters()) {
+        openSearch()
+        return
+      }
+      this.search.value = ''
+      closeSearch()
+      searchButton.focus({ preventScroll: true })
+      this.listEl.scrollTop = 0
+      if (this.last?.canReset) reset()
+      else this.updateSearch()
+    })
     this.listEl = this.el.createDiv({ cls: 'hwb-term-list', attr: { role: 'group' } })
     nameArea(this.listEl, label)
+  }
+
+  private updateSearch() {
+    this.listEl.scrollTop = 0
+    if (this.last) this.render(this.last)
+  }
+
+  private hasSearchOrFilters() {
+    return Boolean(this.last?.canReset || this.search.value)
   }
 
   render(group: TermGroup) {
     this.last = group
     const { terms, picked, canReset } = group
-    this.resetButton.toggle(isSidebarLevel(this.name) || canReset)
-    this.resetButton.disabled = !canReset
-    this.heading.setAttribute('aria-expanded', String(this.all))
-    this.heading.title = this.all ? `Show fewer ${this.name}` : `Show all ${this.name}`
-    const searchable = this.all || terms.size >= 40
-    this.search.toggle(searchable)
-    const wanted = searchable ? this.search.value.trim().toLowerCase() : ''
-    const sorted = [...terms.keys()].filter(Boolean).sort((a, b) => COLLATOR.compare(termLabel(this.name, a), termLabel(this.name, b)))
-    const top = new Set([...sorted].sort((a, b) => terms.get(b)! - terms.get(a)!).slice(0, this.limit))
-    const shown = sorted.filter((term) => picked.includes(term) ||
-      ((this.all || wanted || top.has(term)) && termLabel(this.name, term).toLowerCase().includes(wanted)))
-    if (terms.has('') && (!wanted || picked.includes('') || termLabel(this.name, '').toLowerCase().includes(wanted))) shown.push('')
-    const signature = JSON.stringify([shown.map((term) => [term, terms.get(term), picked.includes(term)]), this.all])
+    const canClear = this.hasSearchOrFilters()
+    const actionLabel = canReset ? resetTaxonomyLabel(this.name)
+      : canClear ? `Clear ${this.name} search` : `Search ${this.name}`
+    setButtonIcon(this.actionButton, canClear ? 'refresh-cw' : 'search', actionLabel)
+    this.actionButton.title = actionLabel
+    this.actionButton.tabIndex = canClear ? 0 : -1
+    const wanted = this.search.value.trim()
+    const shown = visibleTerms(this.name, terms, picked, wanted)
+    const signature = JSON.stringify([shown.map((term) => [term, terms.get(term), picked.includes(term)]), !!wanted])
     if (signature === this.signature) return
     this.signature = signature
-    setIcon(this.chevron, this.all ? 'chevron-up' : 'chevron-down')
     keepFocus(this.listEl, () => {
       this.listEl.empty()
       for (const term of shown) {

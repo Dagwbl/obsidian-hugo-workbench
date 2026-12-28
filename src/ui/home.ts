@@ -77,6 +77,8 @@ export class HomeView extends ItemView {
   private moreButton!: HTMLButtonElement
   private emptyEl!: HTMLElement
   private statsEl!: HTMLElement
+  private statsTotals!: HTMLElement
+  private statsBreakdown!: HTMLElement
   private writingEl!: HTMLElement
   private rightButton!: HTMLButtonElement
   private rightOpen = true
@@ -112,6 +114,12 @@ export class HomeView extends ItemView {
     this.columnEl = this.splitEl.createEl('aside', { cls: 'hwb-column' })
     nameArea(this.columnEl, 'Calendar, categories and tags')
     this.mainEl = this.splitEl.createDiv({ cls: 'hwb-main' })
+    this.mainEl.addEventListener('click', (event) => {
+      if (this.selected === null || event.defaultPrevented) return
+      const target = event.target as Element | null
+      if (!target || target.closest('li[data-path], a, button, input, select, textarea, label, summary, [role="button"], [contenteditable]')) return
+      this.select(null)
+    })
     this.barEl = this.mainEl.createDiv({ cls: 'hwb-bar' })
     this.updateProblem = renderProblem(this.mainEl, this.plugin)
     this.activity = new ActivityChart(this.mainEl, (day) => this.pickDay(day))
@@ -130,7 +138,12 @@ export class HomeView extends ItemView {
     this.writingEl = this.splitEl.createEl('aside', { cls: 'hwb-home-details hwb-writing-panel' })
     nameArea(this.writingEl, 'Writing shortcuts and site overview')
     this.addChild(new RecentWriting(this.writingEl.createDiv({ cls: 'hwb-writing' }), this.plugin))
-    this.statsEl = this.writingEl.createEl('section', { cls: 'hwb-site-summary' })
+    this.statsEl = this.writingEl.createEl('details', { cls: 'hwb-site-summary' })
+    const overview = this.statsEl.createEl('summary')
+    setIcon(overview.createSpan({ cls: 'hwb-site-summary-chevron', attr: { 'aria-hidden': 'true' } }), 'chevron-right')
+    overview.createSpan({ cls: 'hwb-site-summary-title', text: 'Site overview' })
+    this.statsTotals = overview.createSpan({ cls: 'hwb-site-totals' })
+    this.statsBreakdown = this.statsEl.createDiv({ cls: 'hwb-stats-scroll' })
     this.buildDetails()
 
     this.observer = new IntersectionObserver((entries) => {
@@ -480,12 +493,12 @@ export class HomeView extends ItemView {
     if (!store.ready) return
     const { pages, collections } = store.content
     const { posts, rows } = siteStats(pages, collections, store.site)
-    el.empty()
-    el.createEl('h3', { text: 'Site overview' })
-    el.createDiv({ cls: 'hwb-hint', text: `${posts.toLocaleString()} ${posts === 1 ? 'post' : 'posts'} · ${pages.length.toLocaleString()} Markdown files` })
-    const table = el.createDiv({ cls: 'hwb-stats-scroll' }).createEl('table', { attr: { 'aria-label': 'Site content by language' } })
+    const files = pages.length
+    this.statsTotals.setText(`${posts.toLocaleString()} ${posts === 1 ? 'post' : 'posts'} · ${files.toLocaleString()} Markdown ${files === 1 ? 'file' : 'files'}`)
+    this.statsBreakdown.empty()
+    const table = this.statsBreakdown.createEl('table', { attr: { 'aria-label': 'File counts by language' } })
     const head = table.createEl('thead').createEl('tr')
-    head.createEl('th', { text: 'Content', attr: { scope: 'col' } })
+    head.createEl('th', { text: 'Files', attr: { scope: 'col' } })
     for (const { key, label } of store.site.languages) head.createEl('th', { text: key, title: label, attr: { scope: 'col' } })
     const body = table.createEl('tbody')
     for (const { label, values } of rows) {
