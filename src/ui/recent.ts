@@ -5,16 +5,6 @@ import type HugoWorkbenchPlugin from '../main'
 import { openPage } from './actions'
 import { dateOf, keepFocus } from './util'
 
-/** Keep the recent list compact. The full localized time remains available on hover. */
-function shortAge(minutes: number) {
-  if (minutes < 0) return null
-  if (minutes < 1) return 'now'
-  if (minutes < 60) return `${minutes}m`
-  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`
-  if (minutes < 10080) return `${Math.floor(minutes / 1440)}d`
-  return null
-}
-
 /** Local shortcuts to the writing itself, independent of the collection and list filters. */
 export class RecentWriting extends Component {
   private readonly draft
@@ -24,8 +14,8 @@ export class RecentWriting extends Component {
 
   constructor(private readonly el: HTMLElement, private readonly plugin: HugoWorkbenchPlugin) {
     super()
-    this.draft = this.section('Continue', 'draft')
-    this.recent = this.section('Recent', 'recent')
+    this.draft = this.section('Continue', 'hwb-continue-section')
+    this.recent = this.section('Recently edited', 'hwb-recent-section')
   }
 
   onload() {
@@ -39,13 +29,10 @@ export class RecentWriting extends Component {
 
   onunload() { this.refresh.cancel() }
 
-  private section(title: string, id: string) {
-    const section = this.el.createEl('details', { cls: 'hwb-writing-section' })
-    const key = `hugo-workbench-home-${id}-closed`
-    section.open = !this.plugin.app.loadLocalStorage(key)
-    section.createEl('summary', { text: title })
-    section.ontoggle = () => this.plugin.app.saveLocalStorage(key, !section.open)
-    return { section, list: section.createDiv() }
+  private section(title: string, className: string) {
+    const section = this.el.createEl('section', { cls: `hwb-writing-section ${className}` })
+    section.createEl('h3', { cls: 'hwb-writing-heading', text: title })
+    return { section, list: section.createDiv({ cls: 'hwb-writing-links' }) }
   }
 
   private update() {
@@ -72,13 +59,22 @@ export class RecentWriting extends Component {
     link.toggleClass('is-resume', resume)
     if (resume) setIcon(link.createSpan({ cls: 'hwb-writing-icon' }), 'pen-line')
     const copy = link.createSpan({ cls: 'hwb-writing-copy' })
-    copy.createSpan({ cls: 'hwb-writing-title', text: page.title })
+    const title = copy.createSpan({ cls: 'hwb-writing-title', text: page.title })
+    if (!resume && page.draft && !page.error) {
+      title.createSpan({ cls: 'hwb-badge is-draft', text: 'Draft' })
+    }
     if (resume && page.description) copy.createSpan({ cls: 'hwb-writing-description', text: page.description })
     const meta = resume ? copy.createSpan({ cls: 'hwb-writing-meta' }) : link
-    if (resume && page.folder) meta.createSpan({ text: page.folder })
-    if (this.plugin.store.site.languages.length > 1) meta.createSpan({ text: page.language, cls: 'hwb-writing-lang' })
-    if (!resume && page.draft && !page.error) meta.createSpan({ cls: 'hwb-badge is-draft', text: 'Draft' })
-    meta.createEl('time', { attr: { datetime: new Date(modified).toISOString(), title: dateOf(modified).format('LLL') } })
+    const separator = () => meta.createSpan({ text: '·', attr: { 'aria-hidden': 'true' } })
+    if (resume && page.folder) {
+      meta.createSpan({ text: page.folder })
+      separator()
+    }
+    if (this.plugin.store.site.languages.length > 1) {
+      meta.createSpan({ text: page.language, cls: 'hwb-writing-lang' })
+      if (resume) separator()
+    }
+    meta.createEl('time', { attr: { datetime: new Date(modified).toISOString(), title: dateOf(modified).format('LL LTS') } })
     const open = (evt: MouseEvent) => {
       evt.preventDefault()
       void openPage(this.plugin.app, page.path, evt, resume)
@@ -89,11 +85,23 @@ export class RecentWriting extends Component {
 
   private updateTimes() {
     const now = dateOf()
+    const yesterday = now.clone().subtract(1, 'day')
     for (const time of this.el.querySelectorAll('time')) {
       const date = dateOf(time.dateTime)
-      const relative = date.from(now)
-      time.setAttribute('aria-label', relative)
-      time.setText(this.recent.list.contains(time) ? shortAge(now.diff(date, 'minutes')) ?? date.format('MMM D') : relative)
+      let label: string
+      let accessibleLabel: string
+      if (date.isSame(now, 'day') && !date.isAfter(now)) {
+        const minutes = now.diff(date, 'minutes')
+        if (minutes < 1) label = 'Just now'
+        else if (minutes < 60) label = `${minutes}m ago`
+        else label = `${Math.floor(minutes / 60)}h ago`
+        accessibleLabel = date.from(now)
+      } else {
+        label = date.isSame(yesterday, 'day') ? 'Yesterday' : date.format(date.isSame(now, 'year') ? 'MMM D' : 'MMM D, YYYY')
+        accessibleLabel = label
+      }
+      time.setText(label)
+      time.setAttribute('aria-label', accessibleLabel)
     }
   }
 }

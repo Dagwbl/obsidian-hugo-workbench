@@ -3,7 +3,7 @@
 <h1>Hugo Workbench</h1>
 
 <p><strong>Your Hugo site, run from Obsidian.</strong></p>
-<p>Organize posts, check them, see them as your readers will, and publish. Hugo builds the site; Obsidian is where you write it.</p>
+<p>Write and organize posts, preview them with your Hugo theme, and publish from Obsidian.</p>
 
 <p>
   <a href="https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/docs/guide.md">📖 Guide</a>
@@ -42,8 +42,8 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 
 | Feature | Description |
 | --- | --- |
-| **Home page** | Resume your latest draft, revisit recently edited posts or start a new one. Browse the calendar and full post list, preview or publish the site. Home can open when Obsidian starts. |
-| **Filters** | Narrow the list by text, status (draft, scheduled, published, expired), category, series, tags, day, language or missing translation. |
+| **Home page** | Resume your latest draft or open one of your five most recently edited posts. See site totals in the compact **Site overview** footer and expand it for counts by language. |
+| **Filters** | Narrow the list by text, status, day, language or missing translation. Search Categories, Series and Tags in place, drill down in that order, and reset each level from its heading. Terms appear in count order. |
 | **Post types** | Give your diary, notes or recipes their own button and command, with their own folder, filename and archetype. |
 | **Quick entries** | Add a timed line to today's diary without looking for the file. It is created if it does not exist. |
 | **Collections** | Browse your folders by the titles and order in their `_index.md` files, and create the ones that are missing. Right-click one in the file explorer to start a post in it. |
@@ -52,7 +52,7 @@ It asks your own Hugo for addresses, languages and settings instead of guessing 
 | **Phone and tablet** | Write posts and diary entries, browse your posts, and use folder notes, without Hugo or Git. |
 | **Move with redirects** | Move a post to another collection, or rename or move a whole collection. Translations and images go along, and the old addresses keep working. |
 | **Folder for a post** | Turn a post into a folder that holds its images too. Its address stays the same. |
-| **Translations** | Edit two languages side by side. Start a draft with a blank body or a copy of the source text. Link localized filenames and folders with [`translationKey`](docs/guide.md#translations). |
+| **Translations** | Open each language from the two-row grid in the post list. Start a draft with a blank body or a copy of the source text, then edit two languages side by side. Link localized filenames and folders with [`translationKey`](docs/guide.md#translations). |
 | **Images and files** | Browse page resources, pick a vault or device file, and preview the Markdown before inserting it. |
 | **Shortcodes** | Type `{{<` in a post, or pick from the right sidebar. The list has those of your site, its theme and modules, and Hugo itself, with their parameters. |
 | **[Property actions](docs/guide.md#property-actions)** | Open the menu of a Hugo property in a note or Bases to change draft status, set dates, edit a slug or find related posts. |
@@ -79,7 +79,7 @@ To install it by hand instead:
 ## Quick start
 
 1. Open a vault that is your Hugo site, sits inside it (such as its `content` folder), or contains it. The plugin finds the site by itself.
-2. Click the hexagonal H icon in the ribbon for the **home page**, which lists your posts.
+2. Click the hexagonal H icon in the ribbon to open **Hugo home**. Use the calendar and taxonomy lists to find a post. Click its title to write, click elsewhere in its row to see details, or click blank space in the middle pane to clear the selection.
 3. Open a post and click the **Hugo post** icon in the right sidebar to insert shortcodes and see its details. If you closed that panel, bring it back with the command **Hugo Workbench: Open post details**. The command **Hugo Workbench: Open preview** shows the post on your site.
 4. When it looks right, choose **Publish…**, check the selected files and inline build report, then confirm the push.
 
@@ -112,7 +112,7 @@ npm test        # needs Hugo and Git
 npm run lint
 ```
 
-To release, set the same version in `manifest.json`, `package.json` and `versions.json`, commit, and push a tag with that version. Or run the Release workflow on GitHub, which creates the tag.
+To release, update the version in `manifest.json` and `package.json`, update `package-lock.json`, and add the new version and its minimum Obsidian version to `versions.json`. Commit the changes and push a matching tag, or run the Release workflow on GitHub to create the tag.
 
 ---
 

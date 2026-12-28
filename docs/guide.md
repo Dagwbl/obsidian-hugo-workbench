@@ -18,16 +18,16 @@ The home page lists your posts, starting with those from your `mainSections`. Ch
 
 The top toolbar has a left toggle for the calendar and taxonomies and a right toggle for writing shortcuts, site totals and post details. In narrow panes the right panel opens below the list.
 
-**Continue** opens the most recently modified draft in editing mode. **Recent** links to up to three other posts across the site. These shortcuts stay in place when you filter the list. Each section hides when empty. Click its heading to fold it. Home remembers that choice on this device.
+**Continue** opens the most recently modified draft in editing mode. **Recently edited** links to up to five other posts across the site. Scroll the list if the pane is short. Each section hides when empty, and the shortcuts stay in place when you filter the post list.
 
-Both sections use the local file modification time, so a sync or Git checkout can change the order. Hover over a relative time to see the exact date and time.
+Both sections use the local file modification time, so a sync or Git checkout can change the order. Timestamps show elapsed time for today's edits, **Yesterday** for the previous calendar day, and a date for older edits. Hover over a timestamp for the exact local date and time.
 
-**Site overview** counts post files across the site by status and language. The summary counts each post once. The table counts each translation separately. Filtering the list leaves these totals unchanged.
+**Site overview** shows the post and Markdown file totals in a footer. Expand it for counts by status and language. The post total counts translations of the same post together, and the table counts their files separately. Filtering the list leaves these totals unchanged.
 
-Each row shows the title, status and languages above the date and folder path relative to the Hugo content folder. Hover over the path to see the filename. Click the title to write, the folder to filter the list, or the rest of the row to inspect the post. Remove a date, language or taxonomy filter with its × button. **Clear filters** resets the whole list.
+Each row shows the title and status above the date and folder path relative to the Hugo content folder. Language buttons fill a two-row grid from top to bottom, then across. Hover over the path to see the filename. Click the title to write, the folder to filter the list, or the rest of the row to inspect the post. Click blank space in the middle pane to clear the selection. Remove a date, language or taxonomy filter with its × button. **Clear filters** resets the whole list.
 
 - **The calendar** shows one dot per post, switching to a number for four or more posts on the same day. It covers every folder. A post and its translations count as one. Click a day to list its posts, and again to see all of them. In a narrow pane, use the top-left toggle to open the full calendar and taxonomy lists below the search bar.
-- **Categories, Series and Tags** drill down in that order. Changing a category clears the series and tags. Changing a series clears the tags. Selected tags add up. Counts show how many posts a term would match at that level, including zero. **Uncategorized** and **Unassigned** appear at the bottom of the Categories and Series lists and find posts without those fields. Click a heading to see all terms. The refresh icon resets that level and the levels below it. The top-left toggle opens or hides the panel. You can also find the terms under **Filters**.
+- **Categories, Series and Tags** drill down in that order. Changing a category clears the series and tags. Changing a series clears the tags. Selected tags add up. Terms are sorted by match count, with **Uncategorized** and **Unassigned** at the bottom of their lists. Click a heading or its search icon to look up a term. The icon switches to refresh when there is a search or filter to clear. Refresh clears the search in that section and the selected filters at that level and below. Use the top-left toggle to open the panel, or find the terms under **Filters**.
 - **Details** lets you edit the title, draft status, publication time and slug beside the list, or below it when there is less room. You can see the collection, translations and address here too. Expand **Checks** when you want to review findings. Under them you can read its description and how its text starts, without opening it. Shortcodes appear as you typed them. With the keyboard, Space on a title opens the details, Up and Down go to the next post, and Escape closes them.
 - **Categories, series and tags** can be edited in Home details and the post sidebar. Click the pencil beside a taxonomy, pick an existing term or type a new one and press Enter. Use × to remove a term from this post. Choose **Save** to apply the list or Escape to cancel. Names can include spaces and commas. Lists with comments inside them should be edited in the note.
 - **Translations** are available in post details. A language button opens that version directly. **+ fr** opens the draft form with French selected.
@@ -254,7 +254,7 @@ If the remote changed the same lines as you, the merge is undone and your commit
 
 ![The settings page: the state of your site, folder notes, and your post types](images/settings.png)
 
-Hugo Workbench 0.7.1 requires Obsidian 1.16.0 or later. Desktop features that use Hugo require Hugo 0.160.0 or later.
+Hugo Workbench 0.7.2 requires Obsidian 1.16.0 or later. Desktop features that use Hugo require Hugo 0.160.0 or later.
 
 The top of the page shows whether your site and Hugo were found. If they were not, it says what to do, and fields for **Site folder** and **Hugo path** appear. To choose another site or Hugo when all is well, click the icon next to it. Each computer keeps its own Hugo path, even if you sync your settings.
 

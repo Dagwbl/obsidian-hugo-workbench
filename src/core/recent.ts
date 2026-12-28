@@ -2,7 +2,9 @@ import type { PageEntry } from '../types'
 
 export interface EditedPost { page: PageEntry; modified: number }
 
-/** Only the four newest posts and the most recent draft can appear on Home. */
+const RECENT_LIMIT = 5
+
+/** Keep enough candidates to show five recent posts alongside the featured draft. */
 export function recentPosts(pages: PageEntry[], modifiedAt: (path: string) => number | undefined) {
   const newest: EditedPost[] = []
   let draft: EditedPost | undefined
@@ -15,8 +17,8 @@ export function recentPosts(pages: PageEntry[], modifiedAt: (path: string) => nu
     if (page.draft && !page.error && (!draft || before(post, draft))) draft = post
     const index = newest.findIndex((item) => before(post, item))
     if (index !== -1) newest.splice(index, 0, post)
-    else if (newest.length < 4) newest.push(post)
-    if (newest.length > 4) newest.pop()
+    else if (newest.length <= RECENT_LIMIT) newest.push(post)
+    if (newest.length > RECENT_LIMIT + 1) newest.pop()
   }
-  return { draft, recent: newest.filter((item) => item !== draft).slice(0, 3) }
+  return { draft, recent: newest.filter((item) => item !== draft).slice(0, RECENT_LIMIT) }
 }

@@ -13,6 +13,19 @@ export function compareTaxonomies(a: string, b: string) {
   return order(a) - order(b)
 }
 
+const collator = new Intl.Collator(undefined, { numeric: true })
+
+export function visibleTerms(group: string, terms: Map<string, number>, picked: string[], query: string) {
+  const wanted = query.trim().toLowerCase()
+  const matches = (term: string) => picked.includes(term) || termLabel(group, term).toLowerCase().includes(wanted)
+  const shown = [...terms.entries()]
+    .filter(([term]) => term && matches(term))
+    .sort(([a, left], [b, right]) => right - left || collator.compare(a, b))
+    .map(([term]) => term)
+  if (terms.has('') && matches('')) shown.push('')
+  return shown
+}
+
 /** Reset the selected level and everything below it. Other taxonomies keep their own filters. */
 export function resetTaxonomies(terms: PageFilter['terms'], group: string) {
   const level = depth(group)
