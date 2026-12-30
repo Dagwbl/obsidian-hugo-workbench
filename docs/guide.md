@@ -262,7 +262,7 @@ If the remote changed the same lines as you, the merge is undone and your commit
 
 ![The settings page: the state of your site, folder notes, and your post types](images/settings.png)
 
-Hugo Workbench 0.7.2 requires Obsidian 1.16.0 or later. Desktop features that use Hugo require Hugo 0.160.0 or later.
+Hugo Workbench 0.8.0 requires Obsidian 1.16.0 or later. Desktop features that use Hugo require Hugo 0.160.0 or later.
 
 The top of the page shows whether your site and Hugo were found. If they were not, it says what to do, and fields for **Site folder** and **Hugo path** appear. To choose another site or Hugo when all is well, click the icon next to it. Each computer keeps its own Hugo path, even if you sync your settings.
 
@@ -281,7 +281,8 @@ These work without being set, so they have no field. You can change them in the 
 
 | Key | Default | Notes |
 |---|---|---|
-| `requiredFields` | `["title", "date"]` | A page without one of these gets a problem in the post details. |
+| `requiredFields` | `["title", "date"]` | A page without one of these gets a problem unless the field is ignored. |
+| `ignoredPropertyFields` | `["date", "description"]` | Skip these property checks in Publish, Problems, and post details. Does not change front matter or Hugo's scheduling behavior. |
 | `titleMax`, `descriptionMax` | `60`, `160` | Where search results cut off a title or description. Chinese, Japanese and Korean characters count as two. |
 | `translatedFolders` | `[]` | Where the home page points out missing translations. Empty means your `mainSections`, and `["*"]` means everywhere. |
 | `ignoredChecks` | `[]` | Checks of your text to skip. The post details fill this in for you: see [above](#what-looks-different-on-your-site). |

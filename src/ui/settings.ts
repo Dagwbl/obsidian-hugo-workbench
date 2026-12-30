@@ -26,6 +26,7 @@ export interface WorkbenchSettings {
   /** Where missing translations are pointed out. Empty: the main sections. "*": everywhere. */
   translatedFolders: string[]
   requiredFields: string[]
+  ignoredPropertyFields: string[]
   /** Limits of search results. */
   titleMax: number
   descriptionMax: number
@@ -74,6 +75,7 @@ const DEFAULTS: WorkbenchSettings = {
   serverArgs: DEFAULT_SERVER_ARGS,
   translatedFolders: [],
   requiredFields: ['title', 'date'],
+  ignoredPropertyFields: ['date', 'description'],
   titleMax: 60,
   descriptionMax: 160,
   ignoredChecks: [],
@@ -366,6 +368,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     const rare: [name: string, keys: (keyof WorkbenchSettings)[], value: string][] = [
       ['Not pointed out in your text', ['ignoredChecks'], list(settings.ignoredChecks.map((check) => CHECK_NAMES[check]))],
       ['Required fields', ['requiredFields'], list(settings.requiredFields)],
+      ['Ignored property checks', ['ignoredPropertyFields'], list(settings.ignoredPropertyFields)],
       ['Folders that need translations', ['translatedFolders'], list(settings.translatedFolders)],
       ['Longest title and description', ['titleMax', 'descriptionMax'], `${settings.titleMax} and ${settings.descriptionMax} characters`],
       ['Server arguments', ['serverArgs'], settings.serverArgs],

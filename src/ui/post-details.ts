@@ -311,8 +311,7 @@ export class PostDetails extends Component {
 
   /** What needs a look comes first. What is fine takes one line. */
   private renderChecks(page: PageEntry, fm: ParsedFrontMatter, problems: ContentProblem[]) {
-    const { requiredFields, titleMax, descriptionMax } = this.plugin.settings
-    const results = checkPage(fm, { requiredFields, titleMax, descriptionMax })
+    const results = checkPage(fm, this.plugin.settings)
       .sort((a, b) => CHECK_ORDER.indexOf(a.level) - CHECK_ORDER.indexOf(b.level))
     const passed = results.filter((r) => r.level === 'ok')
     const failed = results.filter((r) => r.level !== 'ok')

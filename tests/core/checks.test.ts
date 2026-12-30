@@ -7,6 +7,15 @@ const levels = (data: Record<string, unknown>, o = options) =>
   Object.fromEntries(checkPage({ format: 'yaml', data, bodyStart: 0 }, o).map((r) => [r.field, r.level]))
 
 describe('checkPage', () => {
+  it('ignores date and description without hiding title or parse errors', () => {
+    const ignored = { ...options, ignoredPropertyFields: ['Date', 'description'] }
+    for (const data of [{}, { description: 'x'.repeat(200) }]) {
+      expect(checkPage({ format: 'yaml', data, bodyStart: 0 }, ignored)).toEqual([
+        { level: 'error', field: 'title', message: 'Required field "title" is missing' },
+      ])
+    }
+    expect(checkPage({ format: 'yaml', data: {}, bodyStart: 0, error: 'bad' }, ignored)[0]?.field).toBe('front matter')
+  })
   it('reports ok results too', () => {
     expect(levels({ title: 'A', date: '2025-01-01', description: 'B' })).toEqual({ title: 'ok', description: 'ok', date: 'ok' })
   })

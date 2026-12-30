@@ -1,7 +1,7 @@
 import type { CheckResult, ParsedFrontMatter } from '../types'
 import { getField } from './frontmatter'
 
-export interface CheckOptions { requiredFields: string[]; titleMax: number; descriptionMax: number }
+export interface CheckOptions { requiredFields: string[]; titleMax: number; descriptionMax: number; ignoredPropertyFields?: string[] }
 
 const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60\uffe0-\uffe6]/u
 
@@ -18,7 +18,8 @@ export function checkPage(fm: ParsedFrontMatter, options: CheckOptions): CheckRe
   const required = [...new Set(options.requiredFields.map((f) => f.trim()).filter(Boolean))]
   const others = required.filter((f) => !limits.has(f.toLowerCase()))
 
-  return [...limits.keys(), ...others].map((field): CheckResult => {
+  const ignored = new Set(options.ignoredPropertyFields?.map((field) => field.trim().toLowerCase()))
+  return [...limits.keys(), ...others].filter((field) => !ignored.has(field.toLowerCase())).map((field): CheckResult => {
     const value = getField(fm.data, field)
     if (isMissing(value)) {
       return required.some((f) => f.toLowerCase() === field.toLowerCase())
