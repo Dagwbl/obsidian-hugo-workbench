@@ -1,11 +1,13 @@
 import { expect, it, vi } from 'vitest'
 import type HugoWorkbenchPlugin from '../../src/main'
 import { PublishModal } from '../../src/ui/publish'
+import { publishUrl } from '../../src/core/publish'
 import { Git } from '../../src/publish/git'
 import { checkSite } from '../../src/ui/site-check'
 
-const { actions, element, boxes } = vi.hoisted(() => {
+const { actions, element, boxes, links } = vi.hoisted(() => {
   const actions = new Map<string, () => void>()
+  const links = new Map<string, string>()
   const boxes: Element[] = []
   class Element {
     checked = false
@@ -20,9 +22,10 @@ const { actions, element, boxes } = vi.hoisted(() => {
       if (action) actions.set(text, action)
       this.text = text
     }
-    createEl(tag: string, options?: { text?: string }) {
+    createEl(tag: string, options?: { text?: string; href?: string }) {
       const element = new Element(options)
       if (tag === 'input') boxes.push(element)
+      if (tag === 'a') links.set(element.text, options!.href!)
       return element
     }
     createSpan(options?: { text?: string }) { return new Element(options) }
@@ -35,7 +38,7 @@ const { actions, element, boxes } = vi.hoisted(() => {
     toggle() {}
     hide() {}
   }
-  return { actions, boxes, element: () => new Element() }
+  return { actions, boxes, links, element: () => new Element() }
 })
 
 vi.mock('obsidian', () => ({
@@ -58,6 +61,7 @@ vi.mock('../../src/ui/site-check', () => ({ checkSite: vi.fn() }))
 
 it.each([true, false])('reviews earlier commits without pushing until confirmation (build failed: %s)', async (failed) => {
   actions.clear()
+  links.clear()
   const publish = vi.fn()
   const git = {
     status: async () => ({ changes: [], branch: 'main', upstream: 'origin/main', unpushed: ['Earlier post'] }),
@@ -68,6 +72,7 @@ it.each([true, false])('reviews earlier commits without pushing until confirmati
   const modal = new PublishModal({
     app: { workspace: { getLeavesOfType: () => [] } },
     store: { ready: true, paths: { siteRoot: 'site' }, cli: {} },
+    settings: { publishUrls: { testing: 'https://example.github.io/blog/', public: 'https://example.com/' } },
   } as unknown as HugoWorkbenchPlugin)
   vi.mocked(checkSite).mockResolvedValue({
     pages: 3, built: true, generated: failed ? undefined : 5,
@@ -81,7 +86,16 @@ it.each([true, false])('reviews earlier commits without pushing until confirmati
   actions.get(confirm)!()
   await vi.waitFor(() => expect(publish).toHaveBeenCalledOnce())
   expect(publish.mock.calls[0]![0]).toEqual([])
+  expect([...links]).toEqual([
+    ['Open testing site', 'https://example.github.io/blog/'], ['Open public site', 'https://example.com/'],
+  ])
   modal.onClose()
+})
+
+it('accepts blank or web URLs for Publish but rejects executable links', () => {
+  expect(publishUrl(' https://example.github.io/blog/ ')).toBe('https://example.github.io/blog/')
+  expect(publishUrl('')).toBe('')
+  expect(publishUrl('javascript:alert(1)')).toBeNull()
 })
 
 it('keeps drafts and unknown pages unticked, cancels stale checks and publishes only the new selection', async () => {
@@ -101,7 +115,7 @@ it('keeps drafts and unknown pages unticked, cancels stale checks and publishes 
     build: (path: string) => ({ path, title: path, draft: path === 'draft.md', publishAt: null, expireAt: null }),
   }
   const app = { workspace: { getLeavesOfType: () => [] }, vault: { adapter: { read: async () => 'post' } } }
-  const modal = new PublishModal({ app, store } as unknown as HugoWorkbenchPlugin)
+  const modal = new PublishModal({ app, store, settings: { publishUrls: { testing: '', public: '' } } } as unknown as HugoWorkbenchPlugin)
   const scan = vi.mocked(checkSite).mockClear()
   scan.mockImplementationOnce(async (_plugin, signal) => {
     await new Promise((resolve) => signal.addEventListener('abort', resolve))

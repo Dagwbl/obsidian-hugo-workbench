@@ -2,6 +2,21 @@ import type { HugoSite, PageEntry, PageState } from '../types'
 import { encode } from './content'
 import { pageState } from './pages'
 
+export const PUBLISH_SITES = { testing: 'Testing site', public: 'Public site' }
+export type PublishUrls = Record<keyof typeof PUBLISH_SITES, string>
+
+export function publishUrl(value: string): string | null {
+  const text = value.trim()
+  if (!text) return ''
+  if (!/^https?:\/\//i.test(text)) return null
+  try {
+    const url = new URL(text)
+    return url.username || url.password ? null : url.href
+  } catch {
+    return null
+  }
+}
+
 export interface PublishPage { path: string; kind: 'new' | 'changed' | 'deleted'; title: string; draft: boolean; state: PageState }
 
 /** Files under static/ or beside pages, as opposed to templates, settings and hidden files such as .obsidian. */

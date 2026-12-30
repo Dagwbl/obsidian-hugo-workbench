@@ -15,6 +15,8 @@ vi.mock('obsidian', () => ({
   AbstractInputSuggest: class {},
   debounce: (fn: unknown) => fn,
   PluginSettingTab: class {
+    containerEl = { isShown: () => true }
+    update = vi.fn()
     constructor(readonly app: unknown, private plugin: HugoWorkbenchPlugin) {}
     setControlValue(key: string, value: unknown) {
       Object.assign(this.plugin.settings, { [key]: value })
@@ -27,7 +29,7 @@ vi.mock('../../src/ui/post-type', () => ({ PostTypeModal: class {} }))
 
 it('saves native controls, updates the explorer and normalizes empty folder note names', async () => {
   const plugin = {
-    app: { vault: {} }, settings: mergeSettings({ folderNoteName: 'README', siteFolder: 'blog' }),
+    app: { vault: {} }, settings: mergeSettings({ folderNoteName: 'README', siteFolder: 'blog' }), postTypes: [],
     saveData: vi.fn(), hiddenFiles: { refresh: vi.fn() }, folderNotes: { settingsChanged: vi.fn() },
   }
   const tab = new WorkbenchSettingTab(plugin as unknown as HugoWorkbenchPlugin)
@@ -45,6 +47,41 @@ it('saves native controls, updates the explorer and normalizes empty folder note
   expect(plugin.settings).toMatchObject({ folderNotes: true, folderNoteName: DEFAULT_NOTE_NAME, hideHugoFiles: true, siteFolder: 'blog' })
   expect(plugin.folderNotes.settingsChanged).toHaveBeenCalledTimes(2)
   expect(plugin.hiddenFiles.refresh).toHaveBeenCalledOnce()
+})
+
+it('loads older settings without sharing the new URL defaults between vaults', () => {
+  const first = mergeSettings(null)
+  first.publishUrls.testing = 'https://example.github.io/'
+  expect(mergeSettings(null).publishUrls).toEqual({ testing: '', public: '' })
+  expect(mergeSettings({ detectPostTypes: false }).postTypeSource).toBe('manual')
+  expect(mergeSettings({ postTypeSource: 'archetypes' }).postTypeSource).toBe('archetypes')
+})
+
+it('refreshes settings when the source changes even if the shortcut list remains empty', async () => {
+  const plugin = {
+    app: { vault: {} }, settings: mergeSettings(null), postTypes: [],
+    saveData: vi.fn(), store: { emit: vi.fn() },
+  }
+  const tab = new WorkbenchSettingTab(plugin as unknown as HugoWorkbenchPlugin)
+  await tab.setControlValue('postTypeSource', 'archetypes')
+  expect(plugin.settings.postTypeSource).toBe('archetypes')
+  expect(plugin.saveData).toHaveBeenCalledOnce()
+  expect(plugin.store.emit).toHaveBeenCalledOnce()
+  expect(tab.update).toHaveBeenCalledOnce()
+})
+
+it('lists detected and customized shortcuts separately with edit controls', () => {
+  const detected = { id: 'archetype/essay', name: 'Essay', path: 'posts/essay/{{title}}', archetype: 'essay', icon: '', language: '', askTitle: true, entry: '' }
+  const custom = { ...detected, id: 'letter', name: 'Letter', path: 'letter/{{title}}' }
+  const plugin = {
+    app: { vault: {} }, settings: mergeSettings({ postTypes: [custom] }), postTypes: [custom, detected],
+  }
+  const tab = new WorkbenchSettingTab(plugin as unknown as HugoWorkbenchPlugin)
+  const lists = tab.getSettingDefinitions().flatMap((item) => 'type' in item && item.type === 'list'
+    ? [[item.heading, item.items?.map((row) => row.name)]] : [])
+  expect(lists).toEqual([
+    ['Detected post types', ['Essay']], ['Custom post types', ['Letter']],
+  ])
 })
 
 it('keeps the vault readable and stops before loading config on unsupported Hugo', async () => {

@@ -1,3 +1,4 @@
+import type { PageEntry } from '../types'
 import { slugify } from './checks'
 
 /** A kind of post the user writes often, with where it goes and what it starts from. */
@@ -17,6 +18,54 @@ export interface PostType {
   askTitle: boolean
   /** Text to add for "Add to", such as "### {{HH:mm}} {{text}}". Empty turns that off. */
   entry: string
+}
+
+export const POST_TYPE_SOURCES = { choose: 'Choose a source', archetypes: 'Hugo archetypes', folders: 'Content folders', manual: 'Custom only' }
+export type PostTypeSource = keyof typeof POST_TYPE_SOURCES
+
+export function archetypeName(file: string): string | null {
+  const name = /^([^./\\:*?"<>|{}][^/\\:*?"<>|{}]*)\.md$/.exec(file)?.[1]
+  return name && name !== 'default' ? name : null
+}
+
+function shortcut(id: string, name: string, folder: string, archetype = ''): PostType {
+  const label = name.split('/').map((part) => part.replace(/[-_]+/g, ' ').replace(/^./u, (first) => first.toLocaleUpperCase())).join(' / ')
+  return { id, name: label, path: `${folder ? `${folder}/` : ''}{{title}}`, icon: '', archetype, language: '', askTitle: true, entry: '' }
+}
+
+export function archetypePostTypes(archetypes: readonly string[], folders: readonly string[], mainSection: string, custom: readonly PostType[]): PostType[] {
+  const used = new Set(custom.map((type) => type.archetype))
+  return archetypes.filter((name) => !used.has(name)).map((name) => {
+    const matches = folders.filter((folder) => folder.endsWith(`/${name}`))
+    const folder = folders.includes(name) ? name : matches.length === 1 ? matches[0]! : mainSection
+    return shortcut(`archetype/${encodeURIComponent(name)}`, name, folder, name)
+  })
+}
+
+export function detectPostFolders(pages: readonly PageEntry[], collections: readonly PageEntry[]): string[] {
+  const folders = new Set<string>()
+  for (const { folder } of [...pages, ...collections]) {
+    const parts = folder.split('/').slice(0, 2)
+    const archive = parts.findIndex((part) => /^(?:\d{1,2}|\d{4}(?:-\d{2}){0,2})$/.test(part))
+    if (archive !== -1) parts.length = archive
+    if (parts.length && parts.every((part) => part && !part.startsWith('.') && !/[\\:*?"<>|{}]/.test(part))) folders.add(parts.join('/'))
+  }
+  return [...folders].sort()
+}
+
+export function detectPostTypes(folders: readonly string[], custom: readonly PostType[]): PostType[] {
+  const covered = new Set(custom.map(({ path }) => {
+    const parts = path.trim().replace(/^\/+|\/+$/g, '').split('/').slice(0, -1)
+    const pattern = parts.findIndex((part) => part.includes('{{'))
+    return (pattern === -1 ? parts : parts.slice(0, pattern)).join('/')
+  }))
+  return folders.filter((folder) => !covered.has(folder))
+    .map((folder) => shortcut(`folder/${encodeURIComponent(folder)}`, folder, folder))
+}
+
+export function mergePostTypes(custom: readonly PostType[], detected: readonly PostType[]): PostType[] {
+  const customIds = new Set(custom.map((type) => type.id))
+  return [...custom, ...detected.filter((type) => !customIds.has(type.id))]
 }
 
 type FormatDate = (pattern: string) => string

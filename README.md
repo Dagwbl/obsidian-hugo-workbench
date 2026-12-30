@@ -81,7 +81,7 @@ To install it by hand instead:
 1. Open a vault that is your Hugo site, sits inside it (such as its `content` folder), or contains it. The plugin finds the site by itself.
 2. Click the hexagonal H icon in the ribbon to open **Hugo home**. Use the calendar and taxonomy lists to find a post. Click its title to write, click elsewhere in its row to see details, or click blank space in the middle pane to clear the selection.
 3. Open a post and click the **Hugo post** icon in the right sidebar to insert shortcodes and see its details. If you closed that panel, bring it back with the command **Hugo Workbench: Open post details**. The command **Hugo Workbench: Open preview** shows the post on your site.
-4. When it looks right, choose **Publish…**, check the selected files and inline build report, then confirm the push.
+4. When it looks right, choose **Publish**, check the selected files and inline build report, then confirm the push.
 
 Site not found, or something unusual about your setup? See the [guide](https://github.com/Dagwbl/obsidian-hugo-workbench/blob/main/docs/guide.md).
 

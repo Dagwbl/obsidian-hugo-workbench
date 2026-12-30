@@ -1,3 +1,4 @@
+import { archetypeName } from '../core/post-types'
 import { node } from '../node'
 
 /** A site or theme directory and its place in Hugo's virtual filesystem. */
@@ -9,9 +10,21 @@ export function parseMounts(output: string): Mount[] {
   return modules.flatMap(({ path, dir, mounts }, i) => (mounts ?? []).flatMap(({ source, target }) => {
     if (!dir || !source || !target) return []
     const name = target.replaceAll('\\', '/').replace(/\/+$/, '')
-    if (!/^(?:layouts|static|assets|content)(?:\/|$)/.test(name)) return []
+    if (!/^(?:layouts|static|assets|content|archetypes)(?:\/|$)/.test(name)) return []
     return [{ folder: node.path.resolve(dir, source).replaceAll('\\', '/'), target: name, ...(i ? { from: 'theme' as const, module: path } : { from: 'site' as const }) }]
   }))
+}
+
+export async function mountedArchetypes(mounts: Mount[]): Promise<string[]> {
+  const names = new Set<string>()
+  const add = (file: string) => { const name = archetypeName(file); if (name) names.add(name) }
+  for (const { folder, target } of mounts) {
+    if (target === 'archetypes') {
+      const files = await node.fs.promises.readdir(folder, { withFileTypes: true }).catch(() => [])
+      for (const file of files) if (file.isFile() || (file.isSymbolicLink() && await node.fs.promises.stat(node.path.join(folder, file.name)).then((stat) => stat.isFile(), () => false))) add(file.name)
+    } else if (target.startsWith('archetypes/')) add(target.slice('archetypes/'.length))
+  }
+  return [...names].sort()
 }
 
 /** Only look up files below the mounted prefix. An address is decoded before it reaches here. */

@@ -5,10 +5,11 @@ import { combineShortcodes, HUGO_SHORTCODES } from '../core/shortcodes'
 import type { Shortcode } from '../core/shortcodes'
 import { headingIds } from '../core/headings'
 import { parseFrontMatter } from '../core/frontmatter'
+import { archetypeName } from '../core/post-types'
 import { buildPage, inContent, pageDates, translationGroup, translationGroups, translationStatus } from '../core/pages'
 import { findHugo, HugoCli, isOldHugo, OLDEST_HUGO, shortVersion } from '../hugo/cli'
 import { readSite } from '../hugo/config-file'
-import { mountedFile, parseMounts } from '../hugo/mounts'
+import { mountedArchetypes, mountedFile, parseMounts } from '../hugo/mounts'
 import type { Mount } from '../hugo/mounts'
 import { diskFiles, findShortcodes } from '../hugo/shortcodes'
 import { findSite, SitePaths } from '../hugo/site-folder'
@@ -39,6 +40,7 @@ export class PageStore extends Component {
   paths: SitePaths | null = null
   /** Content folders as the site names them, for files that are not in the vault. */
   siteContentDirs: string[] = ['content']
+  archetypes: string[] = []
   /** False until the files have been read once. */
   ready = false
 
@@ -173,6 +175,9 @@ export class PageStore extends Component {
     if (stale()) return
     await this.connect(stale)
     if (stale()) return
+    const archetypes = await this.readArchetypes()
+    if (stale()) return
+    this.archetypes = archetypes
     await this.scan(stale)
     if (stale()) return
     await this.refreshList()
@@ -212,6 +217,17 @@ export class PageStore extends Component {
   private mounts() {
     if (!this.cli) return null
     return this.mountList ??= this.cli.mounts().then(parseMounts).catch(() => null)
+  }
+
+  private async readArchetypes(): Promise<string[]> {
+    const mounts = await this.mounts()
+    if (mounts) return mountedArchetypes(mounts)
+    if (this.paths) return mountedArchetypes([{ folder: node.path.join(this.paths.siteRoot, 'archetypes'), target: 'archetypes', from: 'site' }])
+    const folder = this.toVault('archetypes') + '/'
+    return this.plugin.app.vault.getMarkdownFiles().flatMap(({ path }) => {
+      if (!path.startsWith(folder)) return []
+      return archetypeName(path.slice(folder.length)) ?? []
+    }).sort()
   }
 
   /** Static and content files have output addresses. Assets need a render hook. */
@@ -402,17 +418,20 @@ export class PageStore extends Component {
     return changed
   }
 
-  private isConfig(path: string) { return CONFIG_FILE.test(this.toSite(path) ?? '') }
+  private affectsSite(path: string) {
+    const relative = this.toSite(path)
+    return !!relative && (CONFIG_FILE.test(relative) || /(?:^|\/)archetypes(?:\/|$)/.test(relative))
+  }
 
   private changed(file: TAbstractFile) {
-    if (this.isConfig(file.path)) this.scheduleReload()
+    if (this.affectsSite(file.path)) this.scheduleReload()
     this.checkShortcodes(file.path)
     if (!(file instanceof TFile) || !this.isContent(file.path)) return
     void this.read(file).then((changed) => { if (changed) this.scheduleList() })
   }
 
   private removed(path: string) {
-    if (this.isConfig(path)) this.scheduleReload()
+    if (this.affectsSite(path)) this.scheduleReload()
     this.checkShortcodes(path)
     const known = this.pages.has(path)
     this.forget(path)

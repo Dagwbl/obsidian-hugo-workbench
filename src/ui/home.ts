@@ -3,6 +3,8 @@ import type { WorkspaceLeaf } from 'obsidian'
 import { canPinFilters, homeLayout } from '../core/home-layout'
 import { buildCollections, flatten } from '../core/collections'
 import type { Collection } from '../core/collections'
+import { POST_TYPE_SOURCES } from '../core/post-types'
+import type { PostTypeSource } from '../core/post-types'
 import { siteStats } from '../core/site-stats'
 import { contentRelative, expectsTranslation, filterPages, MAIN_SECTIONS, pageState, taxonomiesOf } from '../core/pages'
 import type HugoWorkbenchPlugin from '../main'
@@ -50,7 +52,8 @@ export class HomeView extends ItemView {
   private mainEl!: HTMLElement
   private picker!: CollectionPicker
   private barEl!: HTMLElement
-  private barSignature = ''
+  private barTypes?: HugoWorkbenchPlugin['postTypes']
+  private barSource?: PostTypeSource
   private activity!: ActivityChart
   private day = ''
   private splitEl!: HTMLElement
@@ -108,6 +111,7 @@ export class HomeView extends ItemView {
   }
 
   async onOpen() {
+    this.barTypes = undefined
     this.contentEl.empty()
     this.contentEl.addClass('hwb-home')
     this.splitEl = this.contentEl.createDiv({ cls: 'hwb-split' })
@@ -244,10 +248,11 @@ export class HomeView extends ItemView {
 
   private renderBar() {
     const { plugin } = this
-    const { postTypes } = plugin.settings
-    const signature = JSON.stringify(postTypes)
-    if (signature === this.barSignature) return
-    this.barSignature = signature
+    const { postTypes } = plugin
+    const source = plugin.settings.postTypeSource
+    if (postTypes === this.barTypes && source === this.barSource) return
+    this.barTypes = postTypes
+    this.barSource = source
     keepFocus(this.barEl, () => {
       this.barEl.empty()
       this.columnButton = iconButton(this.barEl, 'panel-left', 'Calendar, categories and tags', () => {
@@ -265,6 +270,16 @@ export class HomeView extends ItemView {
         new NewPostModal(plugin, { folder: folder === MAIN_SECTIONS ? '' : folder, language }).open()
       }, 'mod-cta').dataset.focusKey = 'new'
       const create = this.barEl.createDiv({ cls: 'hwb-new', attr: { role: 'group', 'aria-label': 'Post types' } })
+      const empty = postTypes.length === 0
+      if (source === 'choose' || (source !== 'manual' && empty)) {
+        const select = create.createEl('select', { cls: 'dropdown', attr: { 'aria-label': 'Post shortcut source', 'data-focus-key': 'post-type-source' } })
+        for (const [value, text] of Object.entries(POST_TYPE_SOURCES)) {
+          select.createEl('option', { value, text: value === 'choose' ? 'Choose post shortcut source' : text }).disabled = value === 'choose'
+        }
+        select.value = source
+        select.onchange = () => { void plugin.choosePostTypeSource(select.value as PostTypeSource) }
+        if (source !== 'choose') create.createSpan({ cls: 'hwb-hint', text: source === 'archetypes' ? 'No named Markdown archetypes found.' : 'No content folders with posts or collection pages found.' })
+      }
       for (const type of postTypes) {
         // Opening a page and adding to it belong together.
         const pair = create.createDiv({ cls: 'hwb-button-pair' })
@@ -278,7 +293,8 @@ export class HomeView extends ItemView {
         const actions = this.barEl.createDiv({ cls: 'hwb-actions' })
         // Only icons when there is little room.
         const preview = labelButton(actions, 'monitor-play', 'Preview', () => void plugin.openPreview())
-        const publish = labelButton(actions, 'upload', 'Publish…', () => new PublishModal(plugin).open())
+        const publish = labelButton(actions, 'upload', 'Publish', () => new PublishModal(plugin).open())
+        iconButton(actions, 'settings', 'Hugo Workbench settings', () => plugin.openSettings()).dataset.focusKey = 'publish-settings'
         preview.dataset.focusKey = 'preview'
         publish.dataset.focusKey = 'publish'
         preview.setAttribute('aria-label', 'Preview the site')
@@ -289,12 +305,17 @@ export class HomeView extends ItemView {
       })
       this.rightButton.dataset.focusKey = 'right-panel'
     })
+    this.fitBar()
   }
 
   /** Measure the actual shortcuts, including custom names, emoji and diary actions. */
   private fitBar() {
     const types = this.barEl.querySelector<HTMLElement>('.hwb-new')
-    if (!types?.childElementCount || !this.barEl.clientWidth) return
+    if (!types?.childElementCount) {
+      this.barEl.removeClass('is-wrapped')
+      return
+    }
+    if (!this.barEl.clientWidth) return
     const gap = (el: HTMLElement) => parseFloat(el.win.getComputedStyle(el).columnGap) || 0
     const total = (parent: HTMLElement) => Array.from(parent.children).reduce((sum, el) => sum + (el as HTMLElement).offsetWidth, 0)
       + gap(parent) * (parent.childElementCount - 1)

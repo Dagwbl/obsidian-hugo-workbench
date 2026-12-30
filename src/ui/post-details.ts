@@ -159,7 +159,7 @@ export class PostDetails extends Component {
       this.renderUrl(page)
       const actions = this.el.createDiv({ cls: 'hwb-buttons' })
       labelButton(actions, 'monitor-play', 'Preview', () => void this.plugin.openPreview(page.path)).dataset.focusKey = 'preview'
-      labelButton(actions, 'upload', 'Publish…', () => new PublishModal(this.plugin, page.path).open()).dataset.focusKey = 'publish'
+      labelButton(actions, 'upload', 'Publish', () => new PublishModal(this.plugin, page.path).open()).dataset.focusKey = 'publish'
     }
   }
 

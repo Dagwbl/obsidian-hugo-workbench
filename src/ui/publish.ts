@@ -1,6 +1,6 @@
 import { MarkdownView, Modal, Notice, Setting } from 'obsidian'
-import { autoSelect, defaultMessage, isMedia, mentions, summarize, toPublishPage } from '../core/publish'
-import type { PublishPage } from '../core/publish'
+import { autoSelect, defaultMessage, isMedia, mentions, PUBLISH_SITES, publishUrl, summarize, toPublishPage } from '../core/publish'
+import type { PublishPage, PublishUrls } from '../core/publish'
 import type { HugoCli } from '../hugo/cli'
 import type HugoWorkbenchPlugin from '../main'
 import type { PageState } from '../types'
@@ -15,6 +15,18 @@ import { messageOf } from './util'
 
 const STEPS: Record<PublishStep, string> = { commit: 'Committing…', sync: 'Checking the remote for new commits…', push: 'Pushing…' }
 const KINDS: Record<Change['kind'], string> = { new: 'New', changed: 'Changed', deleted: 'Deleted' }
+
+function renderPublishLinks(parent: HTMLElement, urls: PublishUrls) {
+  const links = (Object.keys(PUBLISH_SITES) as (keyof PublishUrls)[]).flatMap((site) => {
+    const href = publishUrl(urls[site])
+    return href ? [{ href, text: `Open ${PUBLISH_SITES[site].toLowerCase()}` }] : []
+  })
+  if (!links.length) return
+  const list = parent.createEl('ul', { cls: 'hwb-publish-links' })
+  for (const { href, text } of links) {
+    list.createEl('li').createEl('a', { text, href, attr: { target: '_blank', rel: 'noopener noreferrer' } })
+  }
+}
 
 interface Loaded {
   git: Git
@@ -137,6 +149,7 @@ export class PublishModal extends Modal {
     contentEl.empty()
     if (!status.changes.length && !status.unpushed.length) {
       this.say(`Everything is already on ${status.upstream}.`)
+      renderPublishLinks(contentEl, this.plugin.settings.publishUrls)
       return
     }
     if (status.unpushed.length) {
@@ -369,6 +382,7 @@ export class PublishModal extends Modal {
     this.setTitle('Publish')
     contentEl.empty()
     contentEl.createEl('p', { text: `Pushed to ${status.upstream}. ${status.buildsUrl ? 'Your site changes once GitHub has finished building it, if it builds from this branch.' : 'Your site changes once your host has built it.'}`, attr: { role: 'status' } })
+    renderPublishLinks(contentEl, this.plugin.settings.publishUrls)
     const links = pages.flatMap((p) => {
       const url = p.state !== 'live' || p.kind === 'deleted' ? null : this.plugin.store.get(this.plugin.store.toVault(p.path) ?? '')?.permalink
       return url ? [{ url, title: p.title }] : []

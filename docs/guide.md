@@ -41,7 +41,13 @@ series = 'series'
 tag = 'tags'
 ```
 
-A **post type** is a kind of post you write often. Add one under **Settings → Hugo Workbench → Post types**:
+When you first open Home, choose a source for post shortcuts:
+
+- **Hugo archetypes** shows named Markdown templates that Hugo can use, such as `archetypes/letter.md`. Workbench suggests a matching content folder or the first main section. You can choose another folder before creating the post. The generic `default.md` template and directory bundle templates do not appear as shortcuts.
+- **Content folders** shows shortcuts based on posts and collection pages in the first two levels under the content directory. Dated archive folders are grouped under their parent.
+- **Custom only** shows only the shortcuts you created yourself.
+
+Change your choice under **Post shortcut source** in Hugo Workbench settings. Use **Detected post types** to edit a shortcut or **Custom post types** to add one yourself. Saving an edit makes the shortcut a custom post type and replaces the detected version. Custom shortcuts remain available in every mode. If you delete the custom shortcut, Workbench can detect the original again.
 
 | Field | Example | Notes |
 |---|---|---|
@@ -238,6 +244,8 @@ A post with a `date` or `publishDate` in the future is **scheduled**, and one pa
 
 ![The publish window, with changed pages, images and other files](images/publish.png)
 
+Click the gear next to **Publish** to open Hugo Workbench settings. Under **Publish**, enter your **Testing site URL** and **Public site URL**. Publish shows links to those sites after a push or when there is nothing to push. These links do not change the Git remote or the deployment host.
+
 Only ticked changes go into the new commit. Earlier unpushed commits travel with it. Workbench refreshes Hugo’s page list before choosing files. Drafts, including inherited drafts, and pages with an unknown status start unticked. **Anyone with repository access can read a pushed draft.** Hugo normally omits drafts unless the build includes them.
 
 Check the selection and edit the commit message in the same window. The summary distinguishes new pages from updates. Changing the selection automatically refreshes the report. Editing the message alone keeps the current report.
@@ -263,7 +271,9 @@ The top of the page shows whether your site and Hugo were found. If they were no
 | Open home at startup | Off | Shows your posts when the vault opens. |
 | Folder notes | Off | See [above](#folder-notes). The other settings show up once you turn on **Open folder notes**. |
 | Hidden files | Off | See [above](#hidden-files). |
-| Post types | None | See [above](#home-page-and-post-types). Drag them into the order you want. |
+| Post shortcut source | Choose a source | Build shortcuts from Hugo archetypes or content folders, or show only custom shortcuts. |
+| Detected post types | Depends on the source | Edit any detected shortcut. |
+| Custom post types | None | Add your own shortcuts or drag them into the order you want. |
 
 ### Rarely needed
 

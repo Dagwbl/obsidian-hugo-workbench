@@ -4,7 +4,10 @@ import { DEFAULT_NOTE_NAME, needsFolderName, noteNameProblem } from '../core/fol
 import type { NoteType } from '../core/folder-notes'
 import { MAIN_SECTIONS } from '../core/pages'
 import type { ContentCheck } from '../core/content'
-import type { PostType } from '../core/post-types'
+import { POST_TYPE_SOURCES } from '../core/post-types'
+import type { PostType, PostTypeSource } from '../core/post-types'
+import { PUBLISH_SITES, publishUrl } from '../core/publish'
+import type { PublishUrls } from '../core/publish'
 import { shortVersion } from '../hugo/cli'
 import type HugoWorkbenchPlugin from '../main'
 import { ON_COMPUTER } from '../node'
@@ -31,6 +34,8 @@ export interface WorkbenchSettings {
   followActive: boolean
   filter: PageFilter
   postTypes: PostType[]
+  postTypeSource: PostTypeSource
+  publishUrls: PublishUrls
   homeAtStartup: boolean
   /** Whether the column with categories and tags is open on the home page. */
   termsColumn: boolean
@@ -75,6 +80,8 @@ const DEFAULTS: WorkbenchSettings = {
   followActive: true,
   filter: EMPTY_FILTER,
   postTypes: [],
+  postTypeSource: 'choose',
+  publishUrls: { testing: '', public: '' },
   homeAtStartup: false,
   termsColumn: true,
   folderNotes: false,
@@ -91,10 +98,16 @@ const DEFAULTS: WorkbenchSettings = {
   lastSite: null,
 }
 
-export function mergeSettings(data: Partial<WorkbenchSettings> | null): WorkbenchSettings {
+export function mergeSettings(data: (Partial<WorkbenchSettings> & { detectPostTypes?: boolean }) | null): WorkbenchSettings {
+  const { detectPostTypes, ...saved } = data ?? {}
   // Until 0.5 only tags could be picked.
   const { tags, ...filter }: Partial<PageFilter> & { tags?: string[] } = data?.filter ?? {}
-  return { ...DEFAULTS, ...data, filter: { ...EMPTY_FILTER, ...(tags?.length ? { terms: { tags } } : {}), ...filter } }
+  return {
+    ...DEFAULTS, ...saved,
+    postTypeSource: saved.postTypeSource ?? (detectPostTypes === false ? 'manual' : DEFAULTS.postTypeSource),
+    publishUrls: { ...DEFAULTS.publishUrls, ...saved.publishUrls },
+    filter: { ...EMPTY_FILTER, ...(tags?.length ? { terms: { tags } } : {}), ...filter },
+  }
 }
 
 /** A line of text that is saved as it is typed. */
@@ -126,6 +139,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
   getSettingDefinitions(): SettingDefinitionItem[] {
     return [
       { type: 'group', cls: 'hwb-settings-status', items: [this.status(), ...this.connectionFields()] },
+      this.publishSettings(),
       {
         type: 'group',
         items: [
@@ -134,7 +148,9 @@ export class WorkbenchSettingTab extends PluginSettingTab {
           this.hiddenFilesPage(),
         ],
       },
-      this.postTypes(),
+      { name: 'Post shortcut source', desc: 'Choose what Home uses to suggest shortcuts. Custom post types stay available in every mode.', control: { type: 'dropdown', key: 'postTypeSource', options: POST_TYPE_SOURCES } },
+      this.detectedPostTypes(),
+      this.customPostTypes(),
       ...this.changedSettings(),
     ]
   }
@@ -379,12 +395,40 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     }]
   }
 
-  private postTypes(): SettingDefinitionList {
+  private publishSettings(): SettingDefinitionGroup {
+    const { settings } = this.plugin
+    return {
+      type: 'group', heading: 'Publish',
+      items: (Object.keys(PUBLISH_SITES) as (keyof PublishUrls)[]).map((site) => this.text({
+        name: `${PUBLISH_SITES[site]} URL`,
+        desc: 'Optional link shown in Publish. Does not change where Git pushes.',
+        placeholder: 'https://example.com/',
+        value: () => settings.publishUrls[site],
+        save: (value) => {
+          const url = publishUrl(value)
+          if (url !== null) settings.publishUrls = { ...settings.publishUrls, [site]: url }
+        },
+        problem: (value) => publishUrl(value) === null ? 'Enter a full HTTP or HTTPS URL.' : null,
+      })),
+    }
+  }
+
+  private detectedPostTypes(): SettingDefinitionList {
+    const custom = new Set(this.plugin.settings.postTypes.map((type) => type.id))
+    const detected = this.plugin.postTypes.filter((type) => !custom.has(type.id))
+    return {
+      type: 'list', heading: 'Detected post types',
+      emptyState: 'No additional shortcuts detected. Customized shortcuts are listed below.',
+      items: detected.map((type) => this.postType(type, 'detected')),
+    }
+  }
+
+  private customPostTypes(): SettingDefinitionList {
     const { postTypes } = this.plugin.settings
     return {
       type: 'list',
-      heading: 'Post types',
-      emptyState: 'No post types yet. Add one for your diary, notes or recipes: each gets its own button on the home page and a command.',
+      heading: 'Custom post types',
+      emptyState: 'Add a custom post type for a date-based diary, a specific archetype, or another shortcut the vault cannot infer.',
       items: postTypes.map((type) => this.postType(type)),
       addItem: { name: 'Add post type', action: () => this.editType(null) },
       onReorder: (from, to) => {
@@ -395,29 +439,29 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     }
   }
 
-  private postType(type: PostType): SettingDefinitionRender {
+  private postType(type: PostType, mode: 'custom' | 'detected' = 'custom'): SettingDefinitionRender {
     return {
       id: type.id,
       name: [type.icon, type.name].filter(Boolean).join(' '),
-      desc: type.path,
+      desc: type.archetype ? `${type.path} · Archetype: ${type.archetype}` : type.path,
       render: (setting) => {
-        setting.addExtraButton((button) => button.setIcon('pencil').setTooltip(`Edit ${type.name}`).onClick(() => this.editType(type)))
+        setting.addExtraButton((button) => button.setIcon('pencil').setTooltip(`Edit ${type.name}`).onClick(() => this.editType(type, mode)))
       },
     }
   }
 
-  private editType(type: PostType | null) {
-    const { postTypes } = this.plugin.settings
+  private editType(type: PostType | null, mode: 'custom' | 'detected' = 'custom') {
     new PostTypeModal(this.plugin, type, (saved) => {
-      const at = type ? postTypes.indexOf(type) : postTypes.length
-      postTypes.splice(at, 1, ...(saved ? [saved] : []))
+      const { postTypes } = this.plugin.settings
+      const at = type ? postTypes.findIndex((item) => item.id === type.id) : -1
+      if (at !== -1) postTypes.splice(at, 1, ...(saved ? [saved] : []))
+      else if (saved) postTypes.push(saved)
       this.typesChanged()
-    }).open()
+    }, mode).open()
   }
 
   private typesChanged() {
     void this.plugin.saveSettings()
-    this.plugin.registerPostTypes()
     this.plugin.store.emit()
     this.refresh()
   }
@@ -490,6 +534,10 @@ export class WorkbenchSettingTab extends PluginSettingTab {
     await super.setControlValue(key, value)
     if (key === 'folderNotes' || key === 'folderNoteStyle' || key === 'folderNoteName') this.plugin.folderNotes.settingsChanged()
     if (key === 'hideHugoFiles') this.plugin.hiddenFiles.refresh()
+    if (key === 'postTypeSource') {
+      this.plugin.store.emit()
+      this.refresh()
+    }
   }
 
   hide() {
@@ -499,7 +547,7 @@ export class WorkbenchSettingTab extends PluginSettingTab {
 
   /** Shows the settings as they are now, if the page is open. */
   refresh() {
-    if (!this.containerEl.isShown()) return
+    if (!this.containerEl?.isShown()) return
     this.update()
   }
 }

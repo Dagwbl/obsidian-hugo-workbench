@@ -97,7 +97,12 @@ export class PostTypeModal extends Modal {
   private errorEl!: HTMLElement
   private saveButton!: ButtonComponent
 
-  constructor(private readonly plugin: HugoWorkbenchPlugin, private readonly type: PostType | null, private readonly save: (type: PostType | null) => void) {
+  constructor(
+    private readonly plugin: HugoWorkbenchPlugin,
+    private readonly type: PostType | null,
+    private readonly save: (type: PostType | null) => void,
+    private readonly mode: 'custom' | 'detected' = 'custom',
+  ) {
     super(plugin.app)
     this.draft = { ...(type ?? NEW_TYPE) }
   }
@@ -106,6 +111,7 @@ export class PostTypeModal extends Modal {
     const { contentEl, draft, plugin } = this
     const { languages } = plugin.store.site
     this.setTitle(this.type ? `Edit ${this.type.name}` : 'New post type')
+    if (this.mode === 'detected') contentEl.createEl('p', { text: 'Saving this shortcut makes it a custom post type.' })
     this.text(contentEl, 'Name', 'Such as Diary.', 'name')
     this.text(contentEl, 'Icon', 'An emoji, if you like.', 'icon')
     // The example says more about the pattern than a description can, so it stands right below it.
@@ -139,7 +145,7 @@ export class PostTypeModal extends Modal {
 
     this.errorEl = contentEl.createDiv({ cls: 'hwb-error', attr: { role: 'alert' } })
     const buttons = contentEl.createDiv({ cls: 'modal-button-container' })
-    if (this.type) new ButtonComponent(buttons).setButtonText('Delete').setClass('mod-warning').onClick(() => this.finish(null)).setTooltip('Delete this post type. Your posts are not touched')
+    if (this.type && this.mode === 'custom') new ButtonComponent(buttons).setButtonText('Delete').setClass('mod-warning').onClick(() => this.finish(null)).setTooltip('Delete this custom post type. Your posts are not touched')
     this.saveButton = new ButtonComponent(buttons).setButtonText('Save').setCta().onClick(() => this.finish({
       ...draft, name: draft.name.trim(), id: draft.id || newTypeId(draft.name, plugin.settings.postTypes.map((t) => t.id)),
     }))

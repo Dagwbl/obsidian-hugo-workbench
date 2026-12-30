@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { activityWeeks, monthWeeks, shiftMonth, withoutTranslations } from '../../src/core/activity'
+import { splitContent } from '../../src/core/collections'
 import { buildPage } from '../../src/core/pages'
-import { appendEntry, fill, newTypeId, postPlace, postTypeProblem } from '../../src/core/post-types'
+import { appendEntry, archetypePostTypes, detectPostFolders, detectPostTypes, fill, mergePostTypes, newTypeId, postPlace, postTypeProblem } from '../../src/core/post-types'
 import type { PostType } from '../../src/core/post-types'
 import type { HugoSite } from '../../src/types'
 
@@ -38,6 +39,50 @@ it.each([
   ['---\na: 1\n---\n', '---\na: 1\n---\n\n### x\n'], ['---\na: 1\n---\nhi\n\n\n', '---\na: 1\n---\nhi\n\n### x\n'],
   ['a\r\nb', 'a\r\nb\r\n\r\n### x\r\n'], ['', '### x\n'],
 ])('appends to %j', (source, expected) => expect(appendEntry(source, '### x\n')).toBe(expected))
+
+it('offers the vault’s writing folders once and keeps custom shortcuts for the same folder', () => {
+  const site: HugoSite = {
+    baseUrl: '', contentDir: 'content/en', defaultLanguage: 'en',
+    languages: [{ key: 'en', label: 'English', weight: 1, contentDir: 'content/en' }, { key: 'zh', label: 'Chinese', weight: 2, contentDir: 'content/zh' }],
+  }
+  const { pages, collections } = splitContent([
+    'en/letter/hello.md', 'zh/letter/hello.md', 'en/posts/note/today.md', 'en/posts/note/2026/january.md',
+    'en/diary/2026/january.md', 'en/poem/_index.md', 'en/letter/birthday/index.md', 'en/letter/birthday/details.md', 'en/about.md',
+  ].map((path) => buildPage(`content/${path}`, '', site)))
+  const shortcuts = detectPostTypes(detectPostFolders(pages, collections), [type()])
+  expect(shortcuts.map((shortcut) => postPlace(shortcut, 'My next post', format))).toEqual([
+    { folder: 'letter', name: 'my-next-post' },
+    { folder: 'poem', name: 'my-next-post' },
+    { folder: 'posts/note', name: 'my-next-post' },
+  ])
+  const remaining = detectPostFolders(pages.filter((page) => page.folder !== 'letter'), collections)
+  expect(detectPostTypes(remaining, [type()]).map((shortcut) => shortcut.path))
+    .toEqual(['poem/{{title}}', 'posts/note/{{title}}'])
+})
+
+it('uses named templates, suggests matching folders, and leaves custom templates alone', () => {
+  const custom = type({ archetype: 'diary' })
+  const shortcuts = archetypePostTypes(['diary', 'letter', 'note', 'travel'], ['letter', 'posts/note', 'diary'], 'posts', [custom])
+  expect(shortcuts.map((shortcut) => [shortcut.archetype, postPlace(shortcut, 'When I arrived', format)])).toEqual([
+    ['letter', { folder: 'letter', name: 'when-i-arrived' }],
+    ['note', { folder: 'posts/note', name: 'when-i-arrived' }],
+    ['travel', { folder: 'posts', name: 'when-i-arrived' }],
+  ])
+})
+
+it('keeps an edited detected shortcut once, even when its folder or archetype changed', () => {
+  const folders = ['letter', 'posts/note']
+  const fromFolders = detectPostTypes(folders, [])
+  const fromArchetypes = archetypePostTypes(['letter', 'note'], folders, '', [])
+  for (const [initial, refresh] of [
+    [fromFolders, (custom: PostType[]) => detectPostTypes(folders, custom)],
+    [fromArchetypes, (custom: PostType[]) => archetypePostTypes(['letter', 'note'], folders, '', custom)],
+  ] as const) {
+    const customized = { ...initial[0]!, name: 'Correspondence', path: 'mail/{{title}}', archetype: 'personal-letter' }
+    expect(mergePostTypes([customized], refresh([customized]))).toEqual([customized, initial[1]])
+    expect(mergePostTypes([], refresh([]))).toEqual(initial)
+  }
+})
 
 describe('activity', () => {
   const lang = (key: string, weight: number) => ({ key, label: key, weight, contentDir: 'content' })

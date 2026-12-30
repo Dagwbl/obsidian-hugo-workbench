@@ -1,5 +1,7 @@
 import { addIcon, Plugin, removeIcon, WorkspaceTabs } from 'obsidian'
 import type { WorkspaceLeaf } from 'obsidian'
+import { archetypePostTypes, detectPostFolders, detectPostTypes, mergePostTypes } from './core/post-types'
+import type { PostType, PostTypeSource } from './core/post-types'
 import { findHugo } from './hugo/cli'
 import type { PageEntry } from './types'
 import { FixContentModal } from './ui/content'
@@ -122,6 +124,9 @@ export default class HugoWorkbenchPlugin extends Plugin {
     })
 
     this.registerPostTypes()
+    this.register(this.store.onChange(() => {
+      if (this.registerPostTypes()) this.settingTab.refresh()
+    }))
     this.app.workspace.onLayoutReady(() => {
       this.store.start()
       this.folderNotes.start()
@@ -145,18 +150,32 @@ export default class HugoWorkbenchPlugin extends Plugin {
     })
   }
 
+  postTypes: readonly PostType[] = []
+  private typeSignature = ''
   private typeCommands: string[] = []
 
-  /** Gives every post type its commands. Call again after a change. */
-  registerPostTypes() {
+  private registerPostTypes() {
+    const { postTypes: custom, postTypeSource: source } = this.settings
+    const { archetypes, content: { pages, collections }, site } = this.store
+    const folders = source === 'folders' || source === 'archetypes' ? detectPostFolders(pages, collections) : []
+    const detected = source === 'archetypes' ? archetypePostTypes(archetypes, folders, site.mainSections?.[0] ?? '', custom)
+      : source === 'folders' ? detectPostTypes(folders, custom) : []
+    const types = mergePostTypes(custom, detected)
+    const signature = JSON.stringify(types)
+    if (signature === this.typeSignature) return
+    this.typeSignature = signature
+    this.postTypes = types
     for (const id of this.typeCommands) this.removeCommand(id)
-    this.typeCommands = this.settings.postTypes.flatMap((type) => {
+    this.typeCommands = types.flatMap((type) => {
       this.addCommand({ id: `new-${type.id}`, name: `New: ${type.name}`, callback: () => startPost(this, type) })
       if (!type.entry) return [`new-${type.id}`]
       this.addCommand({ id: `add-to-${type.id}`, name: `Add to: ${type.name}`, callback: () => new AddEntryModal(this, type).open() })
       return [`new-${type.id}`, `add-to-${type.id}`]
     })
+    return true
   }
+
+  choosePostTypeSource(source: PostTypeSource) { return this.settingTab.setControlValue('postTypeSource', source) }
 
   saveSettings() { return this.saveData(this.settings) }
 
